@@ -12,6 +12,7 @@
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
             android:name=".MainActivity"
+            android:screenOrientation="sensorLandscape"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
@@ -45,4 +46,6 @@
     <!-- Compatibilidade com Android TV (launcher leanback + sem touchscreen). -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- screenOrientation exigiria paisagem como requisito de instalação. -->
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 </manifest>

@@ -91,6 +91,8 @@
 </template>
 
 <script setup lang="ts">
+import { isStaff } from '~/utils/staff';
+
 definePageMeta({ layout: 'auth' });
 
 useHead({ title: 'Pryma — Entrar' });
@@ -106,7 +108,8 @@ const showPassword = ref(false);
 async function submit(): Promise<void> {
   auth.clearError();
   const ok = await auth.login({ username: username.value, password: password.value });
-  if (ok) await navigateTo('/');
+  // Staff digitou a própria conta aqui: o pedido foi explícito, vai pro painel.
+  if (ok) await navigateTo(isStaff(auth.user.value) ? '/admin' : '/');
 }
 </script>
 

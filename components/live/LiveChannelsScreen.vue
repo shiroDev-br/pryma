@@ -112,7 +112,7 @@ import { usePaginatedQuery } from '~/composables/usePaginatedQuery';
 import type { PaginatedQuery } from '~/composables/usePaginatedQuery';
 import { usePreferencesStore } from '~/stores/preferences';
 import { isAdultItem } from '~/utils/adult';
-import { FAVORITES_SLUG, GAMES_SLUG, channelNumber, compareChannelTitles } from '~/utils/live';
+import { FAVORITES_SLUG, GAMES_SLUG, channelGroupName, channelNumber, compareChannelTitles } from '~/utils/live';
 import { useDayGameChannels } from '~/composables/useDayGameChannels';
 import type { MediaQuery, MediaSummary } from '~/types';
 import LiveChannelsSidebar from './LiveChannelsSidebar.vue';
@@ -316,7 +316,7 @@ const groupLabel = computed(() => {
   if (activeSlug.value === '__premiere__') return 'Premiere';
   if (activeSlug.value === '__espn__') return 'ESPN';
   if (activeSlug.value === '__sportv__') return 'SporTV';
-  return activeCategory.value?.name ?? 'Todos os canais';
+  return activeCategory.value ? channelGroupName(activeCategory.value.name) : 'Todos os canais';
 });
 
 const headerIcon = computed(() => {

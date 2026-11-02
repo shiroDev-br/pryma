@@ -28,14 +28,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     await store.hydrate();
   }
 
+  // Admin/revendedor não têm catálogo: fora do painel, a sessão deles não abre o
+  // app. Ficam no login do cliente e entram no painel só indo a /admin.
+  const hasAppSession = store.isAuthenticated && !isStaff(store.user);
+
   if (isPublic) {
-    // Logado não volta pra tela de login.
-    if (store.isAuthenticated) return navigateTo('/');
+    // Cliente logado não volta pra tela de login.
+    if (hasAppSession) return navigateTo('/');
     return;
   }
 
-  if (!store.isAuthenticated) return navigateTo('/login');
-
-  // Admin/revendedor não têm catálogo — o lugar deles é o painel.
-  if (isStaff(store.user)) return navigateTo('/admin');
+  if (!hasAppSession) return navigateTo('/login');
 });

@@ -55,6 +55,10 @@
           <span class="text-sm font-medium text-ink-muted">
             {{ liveState === 'failed' ? 'Sem sinal no momento' : (liveNotice ?? 'Carregando...') }}
           </span>
+          <!-- Motivo técnico: é o que dá para ler na TV, onde não há console. -->
+          <span v-if="liveState === 'failed' && liveReason" class="px-4 text-center text-[0.7rem] text-ink-muted/70">
+            {{ liveReason }}
+          </span>
         </div>
 
         <!-- Prévia do canal -->

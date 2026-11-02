@@ -1,6 +1,6 @@
 import { computed, defineComponent, ref, type PropType } from 'vue';
 import type { Category } from '~/types';
-import { FAVORITES_SLUG, GAMES_SLUG } from '~/utils/live';
+import { channelGroupName, FAVORITES_SLUG, GAMES_SLUG } from '~/utils/live';
 
 interface SidebarGroup {
   name: string;
@@ -118,7 +118,7 @@ export default defineComponent({
           total: props.specialTotals[group.slug] ?? null,
         })),
         ...props.categories.map((category) => ({
-          name: category.name,
+          name: channelGroupName(category.name),
           slug: category.slug,
           icon: 'material-symbols:live-tv',
           total: category.itemCount,

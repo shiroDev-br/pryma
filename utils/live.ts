@@ -34,6 +34,18 @@ export function channelInitials(title: string): string {
   );
 }
 
+/**
+ * "CANAIS | GLOBO" -> "GLOBO", "Canal SporTV" -> "SporTV", "Esportes Canais" -> "Esportes".
+ * Os nomes vêm do provedor; um grupo chamado só "Canais" fica como está.
+ */
+export function channelGroupName(name: string): string {
+  const cleaned = name
+    .replace(/^\s*(?:canais|canal)(?=$|[\s|:\-–—_./\\])[\s|:\-–—_./\\]*/i, '')
+    .replace(/[\s|:\-–—_./\\]+canais\s*$/i, '')
+    .trim();
+  return cleaned || name.trim();
+}
+
 /** Epoch ms -> "20:22" (fuso do aparelho). */
 export function formatHourMinute(timestamp: number): string {
   return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(

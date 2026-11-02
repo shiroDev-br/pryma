@@ -6,7 +6,7 @@
         <span>{{ section.brand.label }}</span>
       </div>
 
-      <nav class="yt-screen__tabs" :aria-label="`Sub-abas de ${section.brand.label}`">
+      <nav v-if="tabs.length > 1" class="yt-screen__tabs" :aria-label="`Sub-abas de ${section.brand.label}`">
         <button
           v-for="tab in tabs"
           :key="tab.id"

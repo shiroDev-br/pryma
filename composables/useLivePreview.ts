@@ -92,7 +92,9 @@ export function useLivePreview(options: UseLivePreviewOptions): UseLivePreviewRe
     videoEl,
     media: options.media,
     alternatives: options.alternatives,
-    attach: (source) => attachSource(source),
+    // Motor que nem carregou (chunk, rede) também é falha da fonte: sem isto o
+    // erro sumia na promise e a tela seguia em "Carregando…" até o vigia vencer.
+    attach: (source) => attachSource(source).catch((error: unknown) => fail(`motor: ${String(error)}`)),
     detach: teardownEngine,
     useRemembered: options.useRemembered,
     stallMs: PREVIEW_STALL_MS,
@@ -139,7 +141,9 @@ export function useLivePreview(options: UseLivePreviewOptions): UseLivePreviewRe
 
   // Esgotou todas as fontes: fica só a arte do canal.
   watch(failover.exhausted, (value) => {
-    if (value) state.value = 'failed';
+    if (!value) return;
+    state.value = 'failed';
+    if (!reason.value) reason.value = 'sem imagem no tempo limite';
   });
 
   function saveDataOn(): boolean {

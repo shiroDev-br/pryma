@@ -38,6 +38,13 @@ const EXTRA_ITEMS: HomeMenuItem[] = [
     hideTitle: true,
   },
   {
+    id: 'infantis',
+    title: 'Infantis',
+    description: 'Desenhos e séries para a criançada.',
+    icon: 'material-symbols:child-care-rounded',
+    to: '/infantis',
+  },
+  {
     id: 'musica',
     title: 'Música',
     description: 'Ouvir seus artistas e playlists favoritos.',
@@ -101,8 +108,8 @@ export interface HomeMenu {
 }
 
 /**
- * Menu da home — nove cards, foco inicial no meio.
- * Ordem (esquerda → direita): Música, YouTube, MTV, Séries, TV ao Vivo, Filmes,
+ * Menu da home — dez cards, foco inicial no meio (índice 5 = `floor(10 / 2)`).
+ * Ordem (esquerda → direita): Música, YouTube, Infantis, MTV, Séries, TV ao Vivo, Filmes,
  * Atualizações, Sobre, Limpeza de cache — centro = TV ao Vivo.
  * Nenhum dado é buscado: a API só é tocada ao abrir uma seção (categorias)
  * e depois ao escolher a categoria (listagem).
@@ -111,6 +118,7 @@ export function useHomeMenu(): HomeMenu {
   const items = computed<HomeMenuItem[]>(() => [
     extraItem('musica'),
     extraItem('youtube'),
+    extraItem('infantis'),
     extraItem('mtv'),
     sectionItem('series'),
     sectionItem('tv'),

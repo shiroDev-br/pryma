@@ -22,7 +22,13 @@ let hlsChunk: Promise<HlsCtor> | null = null;
  * travava o boot em chip fraco. Chunk baixado uma vez por sessão.
  */
 export function loadHls(): Promise<HlsCtor> {
-  if (!hlsChunk) hlsChunk = import('hls.js').then((module) => module.default);
+  if (!hlsChunk) {
+    hlsChunk = import('hls.js').then((module) => module.default);
+    // Falha de rede não pode condenar o HLS até fechar o app.
+    hlsChunk.catch(() => {
+      hlsChunk = null;
+    });
+  }
   return hlsChunk;
 }
 

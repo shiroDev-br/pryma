@@ -1,5 +1,5 @@
 import { createKeyRepeatGate } from '~/utils/keyRepeatGate';
-import { directionOf } from '~/utils/remoteKeys';
+import { directionOf, isOkKey } from '~/utils/remoteKeys';
 import { pickSpatialBest } from '~/utils/spatial';
 import type { SpatialDirection } from '~/utils/spatial';
 
@@ -18,6 +18,9 @@ import type { SpatialDirection } from '~/utils/spatial';
  * Modal scoping: se um dialog `[role="dialog"][aria-modal="true"]` estiver
  * visível, o motor só considera candidatos dentro dele.
  *
+ * Campos de texto: chegar por seta só marca o campo (fica `readOnly`, o Android
+ * não abre o teclado); OK libera a digitação. Toque e mouse seguem normais.
+ *
  * Primeira seta: entra na direção pressionada (centro da tela como origem).
  *
  * Desempenho (TV/WebView fraco): a *lista* de candidatos é cacheada e só é
@@ -31,6 +34,9 @@ import type { SpatialDirection } from '~/utils/spatial';
 const repeatGate = createKeyRepeatGate();
 
 export default defineNuxtPlugin(() => {
+  window.addEventListener('keydown', onFieldKeydown, true);
+  window.addEventListener('pointerdown', onFieldPointerdown, true);
+  document.addEventListener('focusout', onFieldFocusout);
   window.addEventListener('keydown', onKeydown);
 
   // Modo D-pad: primeira seta/Enter liga `body.dpad-mode` (anel de foco em
@@ -68,7 +74,7 @@ function isEditable(element: Element | null): boolean {
   if (!element) return false;
   if (element.closest('[contenteditable="true"]')) return true;
   const tag = element.tagName;
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return !(element as HTMLInputElement).readOnly;
   return false;
 }
 
@@ -78,6 +84,53 @@ function isSingleLineInput(element: Element | null): boolean {
   if (!element || element.tagName !== 'INPUT') return false;
   const type = (element as HTMLInputElement).type;
   return type === 'text' || type === 'password' || type === 'search' || type === 'email' || type === 'url' || type === 'tel';
+}
+
+/* ── Campo de texto sob D-pad ──────────────────────────────────────────── */
+
+/** Campo marcado pela seta, ainda sem digitação liberada. */
+let lockedField: HTMLInputElement | null = null;
+
+function unlockField(): HTMLInputElement | null {
+  const field = lockedField;
+  lockedField = null;
+  if (field) field.readOnly = false;
+  return field;
+}
+
+/** Foca um candidato; campo de texto chega travado, sem chamar o teclado. */
+function focusTarget(target: HTMLElement): void {
+  unlockField();
+  if (isSingleLineInput(target) && !(target as HTMLInputElement).readOnly) {
+    lockedField = target as HTMLInputElement;
+    lockedField.readOnly = true;
+  }
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+}
+
+function onFieldKeydown(event: KeyboardEvent): void {
+  if (!lockedField || document.activeElement !== lockedField) return;
+  if (isOkKey(event)) {
+    // OK abre o teclado (e não envia o formulário). Refoca: o Android só chama o
+    // teclado ao focar um campo editável.
+    event.preventDefault();
+    event.stopPropagation();
+    const field = unlockField();
+    field?.blur();
+    field?.focus({ preventScroll: true });
+  } else if (event.key.length === 1) {
+    // Teclado físico: digitar já libera.
+    unlockField();
+  }
+}
+
+function onFieldPointerdown(event: Event): void {
+  if (event.target === lockedField) unlockField();
+}
+
+function onFieldFocusout(event: FocusEvent): void {
+  if (event.target === lockedField) unlockField();
 }
 
 function isFocusable(element: HTMLElement): boolean {
@@ -204,18 +257,21 @@ function focusNext(current: HTMLElement | null, direction: SpatialDirection): bo
       height: 0,
     } as DOMRect;
     const best = pickSpatialBest(virtual, candidates, direction);
-    const target = best || candidates[0].element;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+    focusTarget(best || candidates[0].element);
     return true;
   }
 
   const currentRect = current.getBoundingClientRect();
-  const best = pickInDirection(current, currentRect, candidates, direction);
+  // Campo largo: o card da fileira de baixo fica mais perto que o botão no fim do
+  // campo. Dentro de um formulário, ←/→ só andam na mesma linha.
+  const sameRow = (direction === 'left' || direction === 'right') && current.closest('form, label') !== null;
+  const pool = sameRow
+    ? candidates.filter(({ rect }) => rect.top < currentRect.bottom && rect.bottom > currentRect.top)
+    : candidates;
+  const best = pickInDirection(current, currentRect, pool, direction);
   if (!best) return false;
 
-  best.focus({ preventScroll: true });
-  best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+  focusTarget(best);
   return true;
 }
 
