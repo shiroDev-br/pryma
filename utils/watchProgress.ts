@@ -1,4 +1,5 @@
 import { STORAGE_KEYS, RESUME_MIN_SECONDS, RESUME_MAX_RATIO } from '~/constants';
+import { rememberWatched } from './watchHistory';
 import type { MediaType } from '~/types';
 
 interface WatchProgress {
@@ -44,7 +45,9 @@ export function loadWatchPosition(mediaId: string, durationSec: number | null | 
   const entry = readMap()[mediaId];
   if (!entry) return null;
 
-  const duration = durationSec ?? entry.durationSec;
+  // A duração medida no próprio vídeo vale mais que a do catálogo: a do provedor
+  // costuma vir errada (menor que o arquivo) e o ponto salvo parecia "fim do filme".
+  const duration = entry.durationSec || durationSec;
   if (!duration) return null;
 
   if (entry.positionSec < RESUME_MIN_SECONDS) return null;
@@ -61,6 +64,9 @@ export function saveWatchPosition(
   type?: MediaType,
 ): void {
   if (!mediaId || !durationSec) return;
+
+  // Antes do corte de conclusão abaixo, que apaga o título do progresso.
+  if (positionSec >= RESUME_MIN_SECONDS) rememberWatched(mediaId, type);
 
   const map = readMap();
 

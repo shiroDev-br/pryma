@@ -44,7 +44,7 @@
 
     <span
       class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-fast"
-      :class="lastWatched ? 'border border-[#4d9dff]/70 bg-[#0b3a9c]/60 text-ink' : 'group-hover:text-blue-light'"
+      :class="lastWatched ? 'border border-blue-light/70 bg-blue-dark/60 text-ink' : 'group-hover:text-blue-light'"
       aria-hidden="true"
     >
       <Icon name="material-symbols:play-arrow-rounded" class="h-5 w-5" />

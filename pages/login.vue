@@ -32,6 +32,9 @@
               type="text"
               required
               autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               autofocus
               placeholder="seu usuário"
               class="field"
@@ -46,6 +49,9 @@
                 :type="showPassword ? 'text' : 'password'"
                 required
                 autocomplete="current-password"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
                 placeholder="••••••••"
                 class="field field--password"
               />
@@ -74,7 +80,7 @@
 
           <button type="submit" class="cta" :disabled="auth.status.value === 'pending'">
             <span v-if="auth.status.value === 'pending'" class="cta-spinner" aria-hidden="true" />
-            {{ auth.status.value === 'pending' ? 'Entrando…' : 'Entrar' }}
+            {{ pendingLabel }}
           </button>
         </form>
 
@@ -86,18 +92,26 @@
           Build {{ buildId }}
         </p>
       </div>
+
+      <PwaInstallHint />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { isStaff } from '~/utils/staff';
+import { deviceCatalogStatus } from '~/utils/deviceCatalog/session';
 
 definePageMeta({ layout: 'auth' });
 
 useHead({ title: 'Pryma — Entrar' });
 
 const auth = useAuth();
+/** Cliente de servidor no modo aparelho: no primeiro login o app baixa a lista inteira. */
+const pendingLabel = computed(() => {
+  if (auth.status.value !== 'pending') return 'Entrar';
+  return deviceCatalogStatus.value === 'downloading' ? 'Baixando sua lista…' : 'Entrando…';
+});
 
 const { buildId } = useRuntimeConfig().public;
 
@@ -105,9 +119,11 @@ const username = ref('');
 const password = ref('');
 const showPassword = ref(false);
 
+// O teclado do celular põe maiúscula e espaço por conta própria, e o painel Xtream
+// diferencia maiúsculas: "Joao" no lugar de "joao" virava "senha inválida".
 async function submit(): Promise<void> {
   auth.clearError();
-  const ok = await auth.login({ username: username.value, password: password.value });
+  const ok = await auth.login({ username: username.value.trim(), password: password.value });
   // Staff digitou a própria conta aqui: o pedido foi explícito, vai pro painel.
   if (ok) await navigateTo(isStaff(auth.user.value) ? '/admin' : '/');
 }
@@ -145,7 +161,7 @@ async function submit(): Promise<void> {
   letter-spacing: 0.28em;
   margin-right: -0.28em;
   color: var(--color-text);
-  text-shadow: 0 0 48px rgba(22, 136, 255, 0.3);
+  text-shadow: 0 0 48px rgba(var(--color-blue-rgb), 0.3);
 }
 
 /* Marquee: halo azul atrás da marca. */
@@ -154,8 +170,8 @@ async function submit(): Promise<void> {
   inset: -1.75rem;
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(22, 136, 255, 0.35) 0%,
-    rgba(22, 136, 255, 0.08) 48%,
+    rgba(var(--color-blue-rgb), 0.35) 0%,
+    rgba(var(--color-blue-rgb), 0.08) 48%,
     transparent 72%
   );
   filter: blur(4px);
@@ -203,7 +219,7 @@ async function submit(): Promise<void> {
   padding: 0.7rem 0.9rem;
   font-size: 0.9rem;
   color: var(--color-text);
-  background: rgba(2, 8, 23, 0.55);
+  background: rgba(var(--color-bg-rgb), 0.55);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   transition:
@@ -221,7 +237,7 @@ async function submit(): Promise<void> {
 .field:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--color-text);
   caret-color: var(--color-text);
-  box-shadow: 0 0 0 1000px rgba(2, 8, 23, 0.95) inset;
+  box-shadow: 0 0 0 1000px rgba(var(--color-bg-rgb), 0.95) inset;
   transition: background-color 9999s ease-in-out 0s;
 }
 
@@ -272,19 +288,19 @@ async function submit(): Promise<void> {
   letter-spacing: 0.04em;
   color: #fff;
   background: linear-gradient(180deg, var(--color-blue) 0%, var(--color-blue-dark) 100%);
-  border: 1px solid rgba(77, 157, 255, 0.35);
+  border: 1px solid rgba(var(--color-blue-light-rgb), 0.35);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
     transform var(--transition-fast),
     box-shadow var(--transition-fast),
     filter var(--transition-fast);
-  box-shadow: 0 8px 24px rgba(11, 92, 255, 0.28);
+  box-shadow: 0 8px 24px rgba(var(--color-blue-dark-rgb), 0.28);
 }
 
 .cta:hover:not(:disabled) {
   filter: brightness(1.08);
-  box-shadow: 0 10px 32px rgba(11, 92, 255, 0.4);
+  box-shadow: 0 10px 32px rgba(var(--color-blue-dark-rgb), 0.4);
 }
 
 .cta:active:not(:disabled) {
@@ -298,7 +314,7 @@ async function submit(): Promise<void> {
 
 .cta:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring), 0 8px 24px rgba(11, 92, 255, 0.28);
+  box-shadow: var(--focus-ring), 0 8px 24px rgba(var(--color-blue-dark-rgb), 0.28);
 }
 
 .cta-spinner {

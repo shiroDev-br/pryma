@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { RESUME_SAVE_INTERVAL_MS } from '~/constants';
 import { saveWatchPosition } from '~/utils/watchProgress';
 import { saveSeriesProgress } from '~/utils/seriesProgress';
+import { isAdultItem } from '~/utils/adult';
 import type { MediaDetail } from '~/types';
 
 interface UseProgressPersistenceOptions {
@@ -10,6 +11,8 @@ interface UseProgressPersistenceOptions {
   videoEl: Ref<HTMLVideoElement | null>;
   currentTime: () => number;
   isPlaying: () => boolean;
+  /** Vídeo religando/solto: a posição do <video> não é a do usuário. */
+  skip?: () => boolean;
 }
 
 /**
@@ -23,7 +26,9 @@ export function useProgressPersistence(options: UseProgressPersistenceOptions): 
   function persistProgress(): void {
     const video = options.videoEl.value;
     const current = options.media();
-    if (!video || !video.duration || current?.isLive) return;
+    if (!video || !video.duration || current?.isLive || options.skip?.()) return;
+    // Sem rastro: "Continuar assistindo" e as recomendações ficam fora da senha.
+    if (current && isAdultItem(current)) return;
 
     saveWatchPosition(options.mediaId, video.currentTime, video.duration, current?.type);
 

@@ -1,9 +1,10 @@
 import { computed } from 'vue';
 import { SECTIONS, isSectionKey } from '~/constants';
+import { isAdultCategory } from '~/utils/adult';
 import { categoryBelongsToSection } from '~/utils/categorySections';
 import type { SectionKey } from '~/constants';
 
-/** Conteúdo adulto fica fora até o desbloqueio (flag pronta, nunca vem do servidor). */
+/** Senha digitada nesta visita à categoria adulta. Só em memória: ver `useAdultLock`. */
 export function useAdultUnlocked() {
   return useState<boolean>('adult.unlocked', () => false);
 }
@@ -17,11 +18,14 @@ export function useBrowseSection() {
   return { section: param, sectionDef: SECTIONS[param] };
 }
 
-/** Categorias de uma seção (useCategories já tira as adultas). */
+/** Categorias de uma seção, adulta por último. `regularCount` soma as outras: é o total de "Todos". */
 export function useSectionCategories(section: SectionKey) {
   const categories = useCategories();
   const sectionCategories = computed(() =>
     categories.categories.value.filter((category) => categoryBelongsToSection(category, section)),
   );
-  return { categories, sectionCategories };
+  const regularCount = computed(() =>
+    sectionCategories.value.reduce((sum, category) => (isAdultCategory(category.slug) ? sum : sum + category.itemCount), 0),
+  );
+  return { categories, sectionCategories, regularCount };
 }

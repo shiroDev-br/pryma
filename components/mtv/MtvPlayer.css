@@ -1,6 +1,7 @@
 .mtv-player {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  /* Lista em rem: na TV o app escala por rem, e 340px fixos comiam 35% do Fire Stick. */
+  grid-template-columns: minmax(0, 1fr) clamp(13rem, 26vw, 16rem);
   grid-template-rows: minmax(0, 1fr);
   gap: 1.5rem;
   flex: 1;
@@ -18,10 +19,11 @@
 }
 
 .mtv-player__frame-box {
-  /* Largura máx. do vídeo: respeita a altura da viewport (deitado). */
+  /* Largura máx. do vídeo: o que sobra da altura depois do cabeçalho, da barra de
+     avanço/legenda e da faixa de controles (~18rem), em 16:9. */
   position: relative;
   width: 100%;
-  max-width: min(38rem, calc((var(--app-vh) - 16.5rem) * 16 / 9));
+  max-width: min(56rem, calc((var(--app-vh) - 18rem) * 16 / 9));
   margin: 0 auto;
   border-radius: 0.75rem;
   overflow: hidden;
@@ -150,6 +152,7 @@
   gap: 0.75rem;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 
 .mtv-player__badge-random {
@@ -265,6 +268,7 @@
   font-size: 0.8rem;
   font-weight: 500;
   margin-left: 0.5rem;
+  white-space: nowrap;
 }
 
 .mtv-player__ctl-label {
@@ -452,6 +456,15 @@
   .mtv-player__list {
     min-height: 0;
     max-height: 40vh;
+  }
+}
+
+/* Celular deitado: a faixa é estreita; sai o que é enfeite para o título caber. */
+@media (orientation: landscape) and (pointer: coarse) {
+  .mtv-player__badge-random,
+  .mtv-player__position,
+  .mtv-player__ctl-label {
+    display: none;
   }
 }
 

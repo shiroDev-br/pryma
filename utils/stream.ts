@@ -37,6 +37,17 @@ export async function loadMpegts() {
   return (await import('mpegts.js')).default;
 }
 
+/**
+ * iPhone: sem MediaSource o mpegts.js não roda e o `.ts` só desperdiça tentativas;
+ * o HLS nativo do Safari é o caminho. (iOS 17.1+ tem ManagedMediaSource, mas o nativo
+ * continua mais estável e gasta menos bateria.)
+ */
+export function prefersNativeHls(video?: HTMLVideoElement | null): boolean {
+  if (typeof window === 'undefined' || 'MediaSource' in window) return false;
+  const probe = video ?? document.createElement('video');
+  return canPlayNativeHls(probe);
+}
+
 /** Variantes do Safari e o `canPlayType`: lá o HLS toca direto no `src` do <video>. */
 export function canPlayNativeHls(video: HTMLVideoElement): boolean {
   return Boolean(video.canPlayType('application/vnd.apple.mpegurl'));

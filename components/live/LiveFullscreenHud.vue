@@ -15,7 +15,7 @@
       <span class="min-w-0">
         <span class="block truncate text-lg font-semibold text-white sm:text-2xl">{{ media.title }}</span>
         <span class="mt-0.5 block truncate text-sm text-white/70">
-          {{ media.categoryName ?? 'Ao vivo' }}
+          {{ channelGroupName(media.categoryName ?? 'Ao vivo') }}
           <template v-if="programTitle"> · {{ programTitle }}</template>
         </span>
       </span>
@@ -67,6 +67,17 @@
       </button>
 
       <button
+        v-if="pipSupported"
+        type="button"
+        class="pv-ctl mr-2.5 inline-flex h-11 items-center rounded-full border border-white/20 bg-black/70 px-4 text-[0.9rem] font-medium text-white"
+        aria-label="Picture-in-picture (janela flutuante)"
+        data-full-ctl
+        @click.stop="$emit('pip')"
+      >
+        <Icon name="material-symbols:picture-in-picture-alt-outline-rounded" class="h-5 w-5" aria-hidden="true" />
+      </button>
+
+      <button
         type="button"
         class="pv-ctl inline-flex h-11 items-center rounded-full border border-white/20 bg-black/70 px-4 text-[0.9rem] font-medium text-white"
         :aria-pressed="favorite"
@@ -87,6 +98,7 @@
 
 <script setup lang="ts">
 import type { LiveVariant } from '~/composables/useLiveQualityVariants';
+import { channelGroupName } from '~/utils/live';
 import type { MediaSummary } from '~/types';
 
 defineProps<{
@@ -97,6 +109,8 @@ defineProps<{
   activeVariantId: string | null;
   fillScreen: boolean;
   favorite: boolean;
+  /** Celular com PiP: botão da janela flutuante. */
+  pipSupported?: boolean;
 }>();
 
 defineEmits<{
@@ -104,6 +118,7 @@ defineEmits<{
   'pick-variant': [media: MediaSummary];
   'toggle-fill': [];
   'toggle-favorite': [];
+  pip: [];
 }>();
 </script>
 

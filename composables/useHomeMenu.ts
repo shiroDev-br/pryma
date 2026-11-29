@@ -59,6 +59,21 @@ const EXTRA_ITEMS: HomeMenuItem[] = [
     to: '/youtube',
   },
   {
+    id: 'jogos',
+    title: 'Jogos',
+    description: 'Cobrinha, PacMan, Tetris, Freeway, Faixa Preta e mais.',
+    icon: 'material-symbols:sports-esports-rounded',
+    to: '/jogos',
+  },
+  {
+    id: 'modo',
+    title: 'Modo do app',
+    description: 'Desempenho (mais leve) ou Profissional (completo).',
+    longDescription: 'Desempenho corta animações e efeitos para a TV rodar lisa. Profissional deixa tudo.',
+    icon: 'material-symbols:speed-rounded',
+    to: '/modo',
+  },
+  {
     id: 'sobre',
     title: 'Sobre',
     description: 'Versão, créditos e informações do app.',
@@ -108,9 +123,9 @@ export interface HomeMenu {
 }
 
 /**
- * Menu da home — dez cards, foco inicial no meio (índice 5 = `floor(10 / 2)`).
+ * Menu da home — doze cards, foco inicial na TV ao Vivo (o carrossel procura pelo id `tv`).
  * Ordem (esquerda → direita): Música, YouTube, Infantis, MTV, Séries, TV ao Vivo, Filmes,
- * Atualizações, Sobre, Limpeza de cache — centro = TV ao Vivo.
+ * Jogos, Atualizações, Modo do app, Sobre, Limpeza de cache.
  * Nenhum dado é buscado: a API só é tocada ao abrir uma seção (categorias)
  * e depois ao escolher a categoria (listagem).
  */
@@ -123,7 +138,9 @@ export function useHomeMenu(): HomeMenu {
     sectionItem('series'),
     sectionItem('tv'),
     sectionItem('filmes'),
+    extraItem('jogos'),
     extraItem('atualizacoes'),
+    extraItem('modo'),
     extraItem('sobre'),
     extraItem('cache'),
   ]);

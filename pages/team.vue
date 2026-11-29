@@ -10,6 +10,21 @@
       </div>
     </header>
 
+    <!-- Modo Jogo: aviso antes do jogo, placar e gols, em qualquer tela do app. -->
+    <div v-if="football.team" class="mb-4 flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        class="inline-flex items-center gap-2 rounded-sm border px-4 py-2 text-sm transition-colors duration-fast focus:outline-none focus-visible:shadow-focus"
+        :class="preferences.gameMode ? 'border-blue/60 bg-blue-dark/20 text-ink' : 'border-line bg-surface text-ink-muted'"
+        :aria-pressed="preferences.gameMode"
+        @click="preferences.setGameMode(!preferences.gameMode)"
+      >
+        <Icon name="material-symbols:sports-soccer-rounded" class="h-4 w-4" aria-hidden="true" />
+        Modo Jogo: {{ preferences.gameMode ? 'ligado' : 'desligado' }}
+      </button>
+      <p class="text-sm text-ink-muted">Avisa 10 min antes, mostra o placar e os gols, e abre o canal com um botão.</p>
+    </div>
+
     <!-- Time selecionado -->
     <section
       v-if="football.team"
@@ -179,6 +194,9 @@
 </template>
 
 <script setup lang="ts">
+import { usePreferencesStore } from '~/stores/preferences';
+
+const preferences = usePreferencesStore();
 import { FOOTBALL_MIN_SEARCH_CHARS } from '~/constants';
 import { formatKickoffLabel, formatMatchup, isFixtureOver } from '~/utils/format';
 import type { FavoriteTeam } from '~/types';

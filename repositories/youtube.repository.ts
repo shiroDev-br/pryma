@@ -18,6 +18,7 @@ function mapVideo(raw: Partial<YoutubeVideo>): YoutubeVideo | null {
     durationSec: raw.durationSec ?? null,
     viewCount: raw.viewCount ?? null,
     publishedAt: raw.publishedAt ?? null,
+    isLive: raw.isLive ?? false,
   };
 }
 
@@ -33,6 +34,24 @@ export function createHttpYoutubeRepository(client: HttpClient): YoutubeReposito
       const page = await client.get<FeedPage>(
         ENDPOINTS.youtubeTrending,
         { category: params.category ?? undefined, pageToken: params.cursor ?? undefined },
+        options,
+      );
+      return toPaginated(page);
+    },
+
+    async live(params, options) {
+      const page = await client.get<FeedPage>(
+        ENDPOINTS.youtubeLive,
+        { pageToken: params.cursor ?? undefined },
+        options,
+      );
+      return toPaginated(page);
+    },
+
+    async playlist(params, options) {
+      const page = await client.get<FeedPage>(
+        ENDPOINTS.youtubePlaylist(params.playlistId),
+        { pageToken: params.cursor ?? undefined },
         options,
       );
       return toPaginated(page);

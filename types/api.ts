@@ -27,7 +27,7 @@ export interface Paginated<T> {
 export type RequestStatus = 'idle' | 'pending' | 'success' | 'error';
 
 /** Valores aceitos em query string. `null`/`undefined` são descartados. */
-export type QueryValue = string | number | boolean | null | undefined;
+export type QueryValue = string | number | boolean | null | undefined | string[];
 
 export type QueryParams = Record<string, QueryValue>;
 
@@ -39,4 +39,6 @@ export interface ApiRequestOptions {
    * recursivamente (evita deadlock quando o refresh token também está morto).
    */
   allowRefresh?: boolean;
+  /** Prazo só desta chamada (ex.: teste de DNS, que espera o painel). Padrão: o do cliente. */
+  timeoutMs?: number;
 }

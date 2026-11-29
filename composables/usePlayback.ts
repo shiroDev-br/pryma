@@ -12,14 +12,51 @@ const playbackCache = new Map<string, { session: PlaybackSession; expires: numbe
 /** Pedidos em voo: prefetch + load da mesma mídia viram um request só. */
 const inFlight = new Map<string, Promise<PlaybackSession>>();
 
+/** Canal ao vivo do Xtream (`ml<stream>`): o link é o mesmo para todos, só muda o número. */
+const LIVE_ID_RE = /^ml(\d+)$/;
+
+/** Último canal ao vivo com sessão: modelo para montar o link dos outros sem ir à API. */
+let liveTemplate: { stream: string; session: PlaybackSession; expires: number } | null = null;
+
+function swapStream(url: string, from: string, to: string): string | null {
+  const tail = new RegExp(`/${from}\\.(ts|m3u8)$`);
+  return tail.test(url) ? url.replace(tail, `/${to}.$1`) : null;
+}
+
+/**
+ * Sessão de outro canal ao vivo da mesma conta, montada do modelo (a API faz igual:
+ * `{base}/{usuário}/{senha}/{stream}.ts` e o `.m3u8` de reserva). Link fora do padrão: null.
+ */
+function liveFromTemplate(id: string): PlaybackSession | null {
+  const stream = LIVE_ID_RE.exec(id)?.[1];
+  const template = liveTemplate;
+  if (!stream || !template || Date.now() > template.expires) return null;
+  const url = swapStream(template.session.url, template.stream, stream);
+  if (!url) return null;
+  const alternates = [];
+  for (const alternate of template.session.alternates ?? []) {
+    const swapped = swapStream(alternate.url, template.stream, stream);
+    if (!swapped) return null;
+    alternates.push({ ...alternate, url: swapped });
+  }
+  return { ...template.session, mediaId: id, url, alternates };
+}
+
 function getCachedSession(id: string): PlaybackSession | null {
   const entry = playbackCache.get(id);
-  if (!entry) return null;
+  if (!entry) return liveFromTemplate(id);
   if (Date.now() > entry.expires) {
     playbackCache.delete(id);
-    return null;
+    return liveFromTemplate(id);
   }
   return entry.session;
+}
+
+/** Outra conta: nada da anterior serve (o link leva usuário e senha). */
+export function clearPlaybackCache(): void {
+  playbackCache.clear();
+  inFlight.clear();
+  liveTemplate = null;
 }
 
 function setCachedSession(id: string, session: PlaybackSession): void {
@@ -31,6 +68,8 @@ function setCachedSession(id: string, session: PlaybackSession): void {
   const signedUntil = Date.parse(session.expiresAt) - EXPIRY_MARGIN_MS;
   const expires = Number.isFinite(signedUntil) ? Math.min(now + CACHE_TTL, signedUntil) : now + CACHE_TTL;
   playbackCache.set(id, { session, expires });
+  const stream = LIVE_ID_RE.exec(id)?.[1];
+  if (stream && swapStream(session.url, stream, stream)) liveTemplate = { stream, session, expires };
 }
 
 function fetchSession(id: string): Promise<PlaybackSession> {
@@ -59,8 +98,11 @@ export function usePlayback() {
   async function load(mediaId: string, options: { fresh?: boolean } = {}): Promise<PlaybackSession | null> {
     const request = ++latest;
 
-    // "Tentar de novo" pede sessão nova: a guardada pode ser justamente a que falhou.
-    if (options.fresh) playbackCache.delete(mediaId);
+    // "Tentar de novo" pede sessão nova: a guardada (ou a montada) pode ser a que falhou.
+    if (options.fresh) {
+      playbackCache.delete(mediaId);
+      liveTemplate = null;
+    }
 
     const cached = getCachedSession(mediaId);
     if (cached) {

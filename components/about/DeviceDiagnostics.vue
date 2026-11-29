@@ -26,6 +26,22 @@
       <span v-if="decoderResult" class="text-sm" :class="toneClass(decoderTone)">{{ decoderResult }}</span>
     </div>
 
+    <!-- Só no APK com o player nativo: desligar volta a TV ao vivo para o player do WebView. -->
+    <div v-if="nativeSupported" class="mt-4 border-t border-white/[0.06] pt-4">
+      <button
+        type="button"
+        class="inline-flex h-10 items-center rounded-full border px-5 text-sm font-medium transition-colors duration-fast focus:outline-none focus-visible:shadow-focus"
+        :class="nativeLiveEnabled ? 'border-blue/60 bg-blue-dark/20 text-ink' : 'border-line bg-elevated/70 text-ink-muted'"
+        :aria-pressed="nativeLiveEnabled"
+        @click="setNativeLiveEnabled(!nativeLiveEnabled)"
+      >
+        Player nativo (TV ao vivo): {{ nativeLiveEnabled ? 'ligado' : 'desligado' }}
+      </button>
+      <p class="mt-2 text-sm text-ink-muted">
+        Abre os canais mais rápido. Se algum canal ficar com tela preta ou sem som, desligue aqui.
+      </p>
+    </div>
+
     <!-- Vídeos do teste: fora da área visível, mas do tamanho de um vídeo real. -->
     <div class="pointer-events-none fixed -left-[9999px] top-0" aria-hidden="true">
       <video
@@ -47,6 +63,7 @@
 <script setup lang="ts">
 import { BLANK_POSTER } from '~/constants';
 import { releaseVideo } from '~/utils/video';
+import { nativeLiveEnabled, nativeVideoSupported, setNativeLiveEnabled } from '~/utils/nativeVideo';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info';
 
@@ -62,6 +79,10 @@ const INTRO_SRC = '/intro/pryma-intro.mp4';
 const TEST_MAX = 3;
 
 const rows = ref<Row[]>([]);
+const nativeSupported = ref(false);
+onMounted(() => {
+  nativeSupported.value = nativeVideoSupported();
+});
 
 function toneClass(tone: Tone): string {
   if (tone === 'ok') return 'text-[#3ddc84]';

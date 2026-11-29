@@ -12,6 +12,7 @@ import {
 import { useMtvClips } from '~/composables/useMtvClips';
 import { useYoutubePlayer } from '~/composables/useYoutubePlayer';
 import type { MtvClip, MtvPlaylist } from '~/types';
+import YoutubeTransport from '~/components/youtube/YoutubeTransport.vue';
 
 /** Fisher-Yates — fila aleatória estável por embaralhada. */
 function shuffle<T>(list: T[]): T[] {
@@ -31,6 +32,8 @@ function formatDuration(totalSec: number): string {
 
 export default defineComponent({
   name: 'MtvPlayer',
+
+  components: { YoutubeTransport },
 
   props: {
     playlist: { type: Object as PropType<MtvPlaylist>, required: true },
@@ -79,16 +82,14 @@ export default defineComponent({
           }, 1500);
         }
       },
-      onApiError: (err) => {
-        apiReady = false;
+      onApiError: () => {
         apiError.value = 'Não foi possível carregar o player do YouTube. Verifique sua conexão.';
       },
     });
 
     let mounted = false;
     const fullscreen = ref(false);
-    let apiReady = false;
-    let apiError = ref<string | null>(null);
+    const apiError = ref<string | null>(null);
     let iframeObserver: MutationObserver | null = null;
 
     /** Remove largura/altura hardcodados que o YouTube API injeta no iframe. */
@@ -152,14 +153,12 @@ export default defineComponent({
       apiError.value = null;
       try {
         await player.mount(frameEl.value, clip.id);
-        apiReady = true;
         mounted = true;
         await nextTick();
         forceIframeFullSize();
         setupIframeObserver();
         if (pendingId && pendingId !== clip.id) player.load(pendingId);
       } catch {
-        apiReady = false;
         apiError.value = 'Não foi possível carregar o player do YouTube.';
       } finally {
         mounting = false;
@@ -329,6 +328,7 @@ export default defineComponent({
     return {
       emit,
       frameEl,
+      player,
       sentinelEl,
       queue,
       currentIndex,
@@ -349,7 +349,6 @@ export default defineComponent({
       formatDuration,
       toggleFullscreen,
       startPlayback,
-      apiReady: computed(() => player.isApiReady()),
       apiError,
     };
   },

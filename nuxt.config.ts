@@ -68,6 +68,24 @@ export default defineNuxtConfig({
       }),
     ],
   },
+  // Instalação pela tela de início (iPhone não tem APK). Service worker fica de
+  // fora: exige HTTPS, e o site roda em http://IP:porta.
+  app: {
+    head: {
+      viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      meta: [
+        { name: 'theme-color', content: '#020817' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+        { name: 'apple-mobile-web-app-title', content: 'Pryma' },
+      ],
+      link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' },
+      ],
+    },
+  },
   // Painel de staff: sessão vive no localStorage — renderizar no servidor só
   // geraria uma tela sem usuário e erro de hidratação. SPA no cliente.
   routeRules: {
@@ -75,6 +93,17 @@ export default defineNuxtConfig({
     '/admin/**': { ssr: false },
   },
   hooks: {
+    // Com cssCodeSplit desligado, todo CSS de componente vai para um único
+    // style.css que o HTML do SSR não referencia: abrindo /infantis direto vinha
+    // inline, mas navegando da home a tela ficava sem estilo (capas sem
+    // enquadramento). Faz dele CSS da entrada, presente em toda página.
+    'build:manifest'(manifest) {
+      const style = manifest['style.css']?.file;
+      if (!style) return;
+      for (const item of Object.values(manifest)) {
+        if (item.isEntry) item.css = [...new Set([...(item.css ?? []), style])];
+      }
+    },
     // Painel de staff (/admin) é só web: fora do build do APK (NUXT_SSR=0),
     // para não ir embutido no app que o cliente final instala.
     'pages:extend'(pages) {
@@ -93,8 +122,7 @@ export default defineNuxtConfig({
       // Base da API falada pelo browser/APK — no APK não existe proxy Nitro.
       apiBaseUrl: process.env.PUBLIC_API_BASE_URL || process.env.API_BASE_URL || 'http://localhost:8000',
       dataMode: process.env.DATA_MODE || 'mock',
-      // API-Football — no APK a chave vive no bundle (aceito para o app mobile).
-      footballApiKey: process.env.FOOTBALL_API_KEY || '',
+      // Fuso do dia dos jogos (a chave da API-Football fica só na API).
       footballTimezone: process.env.FOOTBALL_TIMEZONE || 'America/Sao_Paulo',
       // Carimbo do build (injetado pelo script de APK) — exibido no login/About
       // pra saber na TV qual build está rodando.

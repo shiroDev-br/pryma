@@ -213,6 +213,50 @@ input[type='submit'] {
   background: linear-gradient(180deg, rgba(8, 22, 52, 0.96), rgba(4, 12, 32, 0.98));
 }
 
+/* Player nativo do APK (useNativeVideo): o vídeo fica ATRÁS do WebView. O fundo
+   da página some e cada camada de fundo de tela inteira (classe `nv-backdrop`:
+   o do app e o da TV ao vivo) ganha um buraco do tamanho do quadro do vídeo
+   (--nv-x/y/r/b, em px da tela). Fundo novo de tela inteira: use a classe. Polígono com "costura" em vez de path(): a
+   WebView das TVs antigas (Chrome 83) não tem clip-path: path(). */
+html.native-video,
+html.native-video body {
+  background: transparent !important;
+}
+
+/* Contêiner com fundo próprio que fica por cima do vídeo (o layout do player). */
+html.native-video .nv-clear {
+  background: transparent;
+}
+
+html.native-video .nv-backdrop {
+  clip-path: polygon(
+    0 0,
+    0 100%,
+    var(--nv-x) 100%,
+    var(--nv-x) var(--nv-y),
+    var(--nv-r) var(--nv-y),
+    var(--nv-r) var(--nv-b),
+    var(--nv-x) var(--nv-b),
+    var(--nv-x) 100%,
+    100% 100%,
+    100% 0
+  );
+}
+
+/* Tela cheia transparente sobre o vídeo nativo (prévia expandida): o resto da página,
+   que antes ficava atrás do fundo preto, some. Só o quadro (`nv-solo`) e os avisos
+   globais (`nv-keep`: placar e gol do Modo Jogo) continuam. */
+html.native-video-solo body * {
+  visibility: hidden;
+}
+
+html.native-video-solo .nv-solo,
+html.native-video-solo .nv-solo *,
+html.native-video-solo .nv-keep,
+html.native-video-solo .nv-keep * {
+  visibility: visible;
+}
+
 /* Cartões da coluna da prévia (LiveChannelPreview e o estado vazio dela). */
 .pv-card {
   border: 1px solid rgba(124, 154, 255, 0.14);
@@ -556,7 +600,15 @@ html.no-flex-gap .yt-player__controls > * + * {
 
 html.no-flex-gap .yt-feed > * + *,
 html.no-flex-gap .yt-feed__status > * + *,
-html.no-flex-gap .yt-player > * + *,
+html.no-flex-gap .yt-player > * + * {
+  margin-left: 1rem;
+}
+
+html.no-flex-gap .yt-transport > * + * {
+  margin-left: 0.6rem;
+}
+
+html.no-flex-gap .yt-player__main > * + *,
 html.no-flex-gap .yt-player__overlay > * + * {
   margin-top: 0.75rem;
 }
@@ -715,4 +767,40 @@ html.no-flex-gap .yt-feed__retry > [aria-hidden='true']:first-child {
   .live-groups__list > button > :last-child {
     display: none;
   }
+}
+
+/* As ilustrações dos cards são azuis e recolorir exigiria filtro, caro na TV. Com tema,
+   ficam discretas e aparece o fundo do card, que já está na cor do tema. */
+html.app-themed [data-card-art] {
+  opacity: 0.12;
+}
+
+/* ── Modo desempenho (`html.perf`, escolhido em /modo; ver useAppMode) ──────────────
+   Corta o que custa quadro na TV fraca: transições e animações (duração zero, não `none`:
+   os eventos de fim seguem disparando e as <Transition> do Vue terminam na hora), desfoque
+   de fundo, camadas promovidas e as sombras grandes. O foco do controle continua igual.
+   Animação que precisa ficar (carregando) usa seletor mais específico com !important. */
+html.perf *,
+html.perf *::before,
+html.perf *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  will-change: auto !important;
+  scroll-behavior: auto !important;
+}
+
+html.perf [class*='shadow-card']:not(:focus),
+html.perf [class*='shadow-stage']:not(:focus) {
+  box-shadow: none !important;
+}
+
+/* Indicadores de carregamento seguem girando (só transform: barato). */
+html.perf .animate-spin {
+  animation-duration: 1s !important;
+  animation-iteration-count: infinite !important;
 }

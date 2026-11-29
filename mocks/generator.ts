@@ -35,6 +35,8 @@ const CATEGORY_NAMES = [
   'Suspense',
   'Terror',
   'Viagem',
+  'XXX Adultos',
+  'XXX Adultos XXX',
 ];
 
 const BRANDS = [
@@ -304,6 +306,7 @@ export function generateMediaSummary(index: number): MediaSummary {
     year: fields.year,
     quality: fields.quality,
     durationSec: fields.durationSec,
+    rating: fields.type === 'live' ? null : Math.round((5 + (fields.categoryIndex % 45) / 10) * 10) / 10,
     isLive: fields.type === 'live',
     seriesId: seriesInfo.seriesId,
     season: seriesInfo.season,

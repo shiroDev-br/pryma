@@ -17,12 +17,24 @@
         <span class="adm-label">DNS</span>
         <input v-model="form.url" class="adm-input" required maxlength="512" placeholder="http://painel.exemplo.com" />
       </label>
+      <label class="block min-w-[18rem] flex-1">
+        <span class="adm-label">Proxy (opcional)</span>
+        <input
+          v-model="form.proxy"
+          class="adm-input"
+          maxlength="512"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="http://usuario:senha@host:porta"
+        />
+      </label>
       <button type="submit" class="adm-btn adm-btn--primary" :disabled="creating">
         <Icon v-if="creating" name="svg-spinners:ring-resize" class="h-4 w-4" aria-hidden="true" />
         {{ creating ? 'Salvando…' : 'Cadastrar' }}
       </button>
       <p class="w-full text-[0.78rem] leading-relaxed text-ink-muted">
         Só o endereço do painel (com a porta, se tiver). Os clientes são vinculados a ele com usuário e senha.
+        O proxy é só para painel que bloqueia o IP do servidor: login e catálogo passam por ele, o vídeo não.
       </p>
       <p v-if="formError" class="adm-alert adm-alert--error w-full" role="alert">{{ formError }}</p>
     </form>
@@ -65,7 +77,30 @@
                     aria-label="DNS"
                     @keydown.esc="editingId = null"
                   />
+                  <input
+                    v-model="edit.proxy"
+                    class="adm-input min-w-[16rem] flex-1"
+                    maxlength="512"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Proxy"
+                    :disabled="edit.removeProxy"
+                    :placeholder="server.proxy ? `Proxy: ${server.proxy} (em branco mantém)` : 'Proxy (opcional): http://usuario:senha@host:porta'"
+                    @keydown.esc="editingId = null"
+                  />
+                  <label v-if="server.proxy" class="inline-flex items-center gap-1.5 text-[0.78rem] text-ink-muted">
+                    <input v-model="edit.removeProxy" type="checkbox" />
+                    Tirar o proxy
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 text-[0.78rem] text-ink-muted">
+                    <input v-model="edit.deviceCatalog" type="checkbox" />
+                    Aparelho baixa a lista
+                  </label>
                 </form>
+                <p v-if="edit.deviceCatalog" class="mt-1 text-[0.75rem] text-ink-muted">
+                  Para painel que bloqueia o servidor: o app (APK) entra com a conta do cliente e baixa a lista
+                  sozinho, como os apps de IPTV. No navegador esses clientes não entram.
+                </p>
                 <p v-if="edit.url.trim() && edit.url.trim() !== server.url && server.clientCount" class="mt-1 text-[0.75rem] text-ink-muted">
                   Os {{ formatNumber(server.clientCount) }} clientes deste servidor passam a usar o DNS novo.
                 </p>
@@ -79,7 +114,52 @@
             </template>
             <template v-else>
               <td data-label="Servidor" class="font-semibold">{{ server.name }}</td>
-              <td data-label="DNS" class="text-ink-muted">{{ server.url }}</td>
+              <td data-label="DNS" class="text-ink-muted">
+                {{ server.url }}
+                <span v-if="server.proxy" class="block text-[0.75rem]">via proxy {{ server.proxy }}</span>
+                <span v-if="server.deviceCatalog" class="block text-[0.75rem]">o aparelho baixa a lista</span>
+                <div v-if="tests[server.id]" class="dns-test mt-2" role="status" aria-live="polite">
+                  <p v-if="tests[server.id]!.pending" class="dns-test__line">
+                    <Icon name="svg-spinners:ring-resize" class="h-3.5 w-3.5" aria-hidden="true" />
+                    Testando… (até 30 s se o painel não responder)
+                  </p>
+                  <p v-else-if="tests[server.id]!.error" class="dns-test__line dns-test__line--bad">
+                    {{ tests[server.id]!.error }}
+                  </p>
+                  <template v-else-if="tests[server.id]!.result">
+                    <p class="dns-test__line">
+                      {{ tests[server.id]!.result!.host }} →
+                      {{ tests[server.id]!.result!.resolvedIp ?? 'não resolve' }}
+                    </p>
+                    <p
+                      v-for="probe in tests[server.id]!.result!.probes"
+                      :key="probe.via"
+                      class="dns-test__line"
+                      :class="probe.ok ? 'dns-test__line--ok' : 'dns-test__line--bad'"
+                    >
+                      <Icon
+                        :name="probe.ok ? 'material-symbols:check-circle-rounded' : 'material-symbols:error-rounded'"
+                        class="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <strong>{{ probe.via === 'proxy' ? 'Pelo proxy' : 'Direto' }}:</strong>
+                        {{ probe.detail }}<template v-if="probe.ms !== null"> {{ probe.ms }} ms.</template>
+                      </span>
+                    </p>
+                    <p
+                      v-if="tests[server.id]!.result!.login"
+                      class="dns-test__line"
+                      :class="{
+                        'dns-test__line--ok': tests[server.id]!.result!.loginOk === true,
+                        'dns-test__line--bad': tests[server.id]!.result!.loginOk === false,
+                      }"
+                    >
+                      <strong>Login:</strong> {{ tests[server.id]!.result!.login }}
+                    </p>
+                  </template>
+                </div>
+              </td>
               <td class="adm-num" data-label="Clientes">{{ formatNumber(server.clientCount) }}</td>
               <td class="whitespace-nowrap text-ink-muted" data-label="Cadastro">{{ formatDateTime(server.createdAt) }}</td>
               <td>
@@ -87,6 +167,15 @@
                   <NuxtLink :to="{ path: '/admin', query: { server: server.id } }" class="adm-btn adm-btn--sm adm-btn--link">
                     Ver clientes
                   </NuxtLink>
+                  <button
+                    type="button"
+                    class="adm-btn adm-btn--sm"
+                    :disabled="tests[server.id]?.pending"
+                    @click="testServer(server)"
+                  >
+                    <Icon name="material-symbols:network-check-rounded" class="h-4 w-4" aria-hidden="true" />
+                    Testar DNS
+                  </button>
                   <button type="button" class="adm-btn adm-btn--sm" @click="startEdit(server)">
                     <Icon name="material-symbols:edit-rounded" class="h-4 w-4" aria-hidden="true" />
                     Editar
@@ -130,7 +219,7 @@
 import { getRepositories } from '~/repositories';
 import { toApiError } from '~/utils/errors';
 import { formatNumber, formatDateTime } from '~/utils/adminFormat';
-import type { RequestStatus, Server } from '~/types';
+import type { RequestStatus, Server, ServerPayload, ServerTest } from '~/types';
 
 definePageMeta({ layout: 'admin', middleware: 'admin', adminOnly: true });
 
@@ -166,7 +255,7 @@ onMounted(() => load());
 const showForm = ref(false);
 const creating = ref(false);
 const formError = ref('');
-const form = reactive({ name: '', url: '' });
+const form = reactive({ name: '', url: '', proxy: '' });
 const nameInput = ref<HTMLInputElement | null>(null);
 
 async function toggleForm(): Promise<void> {
@@ -182,9 +271,14 @@ async function createServer(): Promise<void> {
   creating.value = true;
   formError.value = '';
   try {
-    await getRepositories().admin.createServer({ name: form.name.trim(), url: form.url.trim() });
+    await getRepositories().admin.createServer({
+      name: form.name.trim(),
+      url: form.url.trim(),
+      ...(form.proxy.trim() ? { proxy: form.proxy.trim() } : {}),
+    });
     form.name = '';
     form.url = '';
+    form.proxy = '';
     showForm.value = false;
     await load(true);
   } catch (err) {
@@ -194,9 +288,10 @@ async function createServer(): Promise<void> {
   }
 }
 
-// ── Editar (nome e DNS — os clientes acompanham a troca de DNS).
+// ── Editar (nome, DNS e proxy — os clientes acompanham a troca de DNS).
+// O proxy volta mascarado da API: campo em branco mantém o atual.
 const editingId = ref<string | null>(null);
-const edit = reactive({ name: '', url: '' });
+const edit = reactive({ name: '', url: '', proxy: '', removeProxy: false, deviceCatalog: false });
 const saving = ref(false);
 const editInput = ref<HTMLInputElement[]>([]);
 
@@ -204,6 +299,9 @@ async function startEdit(server: Server): Promise<void> {
   editingId.value = server.id;
   edit.name = server.name;
   edit.url = server.url;
+  edit.proxy = '';
+  edit.removeProxy = false;
+  edit.deviceCatalog = server.deviceCatalog;
   actionError.value = '';
   await nextTick();
   editInput.value[0]?.focus();
@@ -213,16 +311,39 @@ async function saveEdit(server: Server): Promise<void> {
   saving.value = true;
   actionError.value = '';
   try {
-    const updated = await getRepositories().admin.updateServer(server.id, {
-      name: edit.name.trim(),
-      url: edit.url.trim(),
-    });
+    const payload: Partial<ServerPayload> = { name: edit.name.trim(), url: edit.url.trim() };
+    if (edit.removeProxy) payload.proxy = '';
+    else if (edit.proxy.trim()) payload.proxy = edit.proxy.trim();
+    if (edit.deviceCatalog !== server.deviceCatalog) payload.deviceCatalog = edit.deviceCatalog;
+    const updated = await getRepositories().admin.updateServer(server.id, payload);
+    // Rota mudou: o teste anterior não vale mais.
+    if ('proxy' in payload || updated.url !== server.url) delete tests[server.id];
     Object.assign(server, updated);
     editingId.value = null;
   } catch (err) {
     actionError.value = toApiError(err).message;
   } finally {
     saving.value = false;
+  }
+}
+
+// ── Testar DNS: a API tenta o painel direto e pelo proxy, e faz o login de um cliente.
+interface TestState {
+  pending: boolean;
+  result?: ServerTest;
+  error?: string;
+}
+const tests = reactive<Record<string, TestState>>({});
+// Sem resposta o teste da API leva ~25 s (conexão + login): folga acima disso.
+const TEST_TIMEOUT_MS = 45_000;
+
+async function testServer(server: Server): Promise<void> {
+  tests[server.id] = { pending: true };
+  try {
+    const result = await getRepositories().admin.testServer(server.id, { timeoutMs: TEST_TIMEOUT_MS });
+    tests[server.id] = { pending: false, result };
+  } catch (err) {
+    tests[server.id] = { pending: false, error: toApiError(err).message };
   }
 }
 
@@ -252,3 +373,31 @@ async function confirmDelete(): Promise<void> {
   }
 }
 </script>
+
+<style scoped>
+.dns-test {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 34rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.dns-test__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.dns-test__line :deep(svg) {
+  margin-top: 0.12rem;
+}
+
+.dns-test__line--ok {
+  color: #6fd3a0;
+}
+
+.dns-test__line--bad {
+  color: var(--color-danger);
+}
+</style>

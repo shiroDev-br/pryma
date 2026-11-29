@@ -24,6 +24,8 @@
       </div>
     </header>
 
+    <AdultLockSettings />
+
     <DeviceDiagnostics />
 
     <div class="space-y-3">

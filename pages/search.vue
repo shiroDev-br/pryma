@@ -157,8 +157,6 @@ useHead({ title: 'Pryma — Buscar' });
 
 const route = useRoute();
 
-/** Conteúdo adulto fica oculto na busca até o desbloqueio. */
-const adultUnlocked = useState<boolean>('adult.unlocked', () => false);
 
 /** `?type=vod|series|live` — vem do card "Buscar" da categoria. */
 function parseMediaType(value: unknown): MediaType | null {
@@ -218,7 +216,7 @@ const filteredItems = computed(() => {
   const result: MediaSummary[] = [];
 
   for (const item of items) {
-    if (!adultUnlocked.value && isAdultItem(item)) continue;
+    if (isAdultItem(item)) continue;
 
     if (item.type !== 'series' || !item.seriesId) {
       // Filmes e live: passa direto
@@ -329,7 +327,12 @@ function onInputKeydown(event: KeyboardEvent): void {
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
-      activeIndex.value = activeIndex.value < count - 1 ? activeIndex.value + 1 : 0;
+      if (activeIndex.value < count - 1) {
+        activeIndex.value += 1;
+        break;
+      }
+      // ↓ na última sugestão: desce para os filmes encontrados (não volta ao topo da lista).
+      if (document.querySelector('[data-media-grid] [data-media-card]')) goToFirstResult();
       break;
     case 'ArrowUp':
       event.preventDefault();

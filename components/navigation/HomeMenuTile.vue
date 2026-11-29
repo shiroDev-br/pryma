@@ -2,6 +2,7 @@
   <component :is="link.tag.value" v-bind="link.bind.value" class="home-tile" @click="link.openExternal">
     <span
       v-if="item.image"
+      data-card-art
       class="home-tile__art"
       :style="{ backgroundImage: `url(${item.image})` }"
       aria-hidden="true"
@@ -34,7 +35,7 @@ const link = useMenuItemLink(() => props.item);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-lg);
-  background: linear-gradient(168deg, rgba(10, 22, 48, 0.86), rgba(2, 6, 18, 0.92));
+  background: linear-gradient(168deg, rgba(var(--color-surface-elevated-rgb), 0.86), rgba(var(--color-bg-rgb), 0.92));
   color: var(--color-text);
   text-align: left;
 }

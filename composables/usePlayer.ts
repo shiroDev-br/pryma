@@ -107,6 +107,8 @@ export function usePlayer(videoEl: Ref<HTMLVideoElement | null>, options: UsePla
       syncPlaying(video);
     };
     const onTime = () => {
+      // Vídeo esvaziado (conexão solta na pausa longa): a tela segue mostrando o ponto guardado.
+      if (!video.currentSrc) return;
       store.setProgress(video.currentTime || 0, Number.isFinite(video.duration) ? video.duration : 0);
       // Tempo andando = tocando: corrige qualquer evento `play` que a WebView não mandou.
       if (!video.paused !== store.isPlaying) syncPlaying(video);

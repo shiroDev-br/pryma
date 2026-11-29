@@ -1,6 +1,7 @@
 import { computed, defineComponent, ref, type PropType } from 'vue';
 import type { Category } from '~/types';
-import { channelGroupName, FAVORITES_SLUG, GAMES_SLUG } from '~/utils/live';
+import { isAdultCategory } from '~/utils/adult';
+import { channelGroupName, compareLiveGroups, FAVORITES_SLUG, GAMES_SLUG, isDayEventsGroup } from '~/utils/live';
 
 interface SidebarGroup {
   name: string;
@@ -29,29 +30,6 @@ const SPECIAL_GROUPS: { name: string; slug: string; brand: RegExp }[] = [
 
 function normalizeName(name: string): string {
   return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-}
-
-/**
- * Ordem dos grupos depois de Favoritos / Todos / Jogos do dia: abertos (Globo,
- * SBT, Band), esportes (ESPN, Premiere, SporTV), 24h — o resto em ordem alfabética.
- * Por palavra no nome (os nomes das categorias vêm do provedor e variam).
- */
-const GROUP_ORDER: RegExp[] = [
-  /abert/,
-  /globo/,
-  /\bsbt\b/,
-  /\bband\b/,
-  /esporte/,
-  /\bespn\b/,
-  /premiere/,
-  /spor ?tv|sporttv/,
-  /24 ?h|24 horas/,
-];
-
-function groupRank(name: string): number {
-  const normalized = normalizeName(name);
-  const index = GROUP_ORDER.findIndex((pattern) => pattern.test(normalized));
-  return index === -1 ? GROUP_ORDER.length : index;
 }
 
 export default defineComponent({
@@ -120,18 +98,24 @@ export default defineComponent({
         ...props.categories.map((category) => ({
           name: channelGroupName(category.name),
           slug: category.slug,
-          icon: 'material-symbols:live-tv',
+          icon: isAdultCategory(category.slug) ? 'material-symbols:lock-outline' : 'material-symbols:live-tv',
           total: category.itemCount,
         })),
-      ].sort(
-        (a, b) => groupRank(a.name) - groupRank(b.name) || a.name.localeCompare(b.name, 'pt-BR'),
+      ].sort((a, b) =>
+        compareLiveGroups(
+          { name: a.name, adult: isAdultCategory(a.slug) },
+          { name: b.name, adult: isAdultCategory(b.slug) },
+        ),
       );
 
+      // Pastas de jogos do dia do provedor: logo abaixo de "Todos" (o `groupRank` já as põe à frente).
+      const dayEvents = ranked.filter((group) => isDayEventsGroup(group.name));
       return [
         { name: 'Favoritos', slug: FAVORITES_SLUG, icon: 'material-symbols:star-rounded', total: props.favoritesCount },
         { name: 'Todos os canais', slug: '', icon: 'material-symbols:tv-gen-outline-rounded', total: props.allCount },
+        ...dayEvents.map((group) => ({ ...group, icon: 'material-symbols:sports-soccer-rounded' })),
         { name: 'Jogos do dia', slug: GAMES_SLUG, icon: 'material-symbols:scoreboard-outline-rounded', total: props.gamesCount },
-        ...ranked,
+        ...ranked.filter((group) => !dayEvents.includes(group)),
       ];
     });
 

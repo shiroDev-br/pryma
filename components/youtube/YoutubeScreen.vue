@@ -60,7 +60,7 @@
               @click="openEntry(entry)"
             >
               <span class="yt-card__thumb">
-                <img :src="coverUrl(entry)" alt="" loading="lazy" />
+                <img :src="coverUrl(entry)" alt="" decoding="async" />
                 <span class="yt-card__kind">
                   <Icon
                     :name="entry.kind === 'playlist' ? 'material-symbols:playlist-play-rounded' : 'material-symbols:smart-display-rounded'"

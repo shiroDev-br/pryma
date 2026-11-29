@@ -173,10 +173,15 @@ const viewportStyle = computed(() => ({ height: `${metrics.value.stageH}px` }));
 
 // Estado de seleção vive apenas no composable; o componente cuida do foco DOM.
 // Wrap-around: navegação contínua, típica de interfaces de TV.
-// Seleção inicial no card central (meio da lista — ex.: "Planos").
+// Seleção inicial na TV ao Vivo (pelo id: card novo no menu não tira ela do foco inicial).
+function homeIndex(): number {
+  const tv = props.items.findIndex((item) => item.id === 'tv');
+  return tv >= 0 ? tv : Math.floor(props.items.length / 2);
+}
+
 const { activeIndex, onKeydown, select, next, prev } = useCarouselNavigation({
   count: computed(() => props.items.length),
-  initialIndex: Math.floor(props.items.length / 2),
+  initialIndex: homeIndex(),
   wrap: true,
 });
 
@@ -390,10 +395,10 @@ watch(
 
 // Seleção inicial só pode receber foco depois da montagem dos cards.
 onMounted(() => {
-  // Sempre reseta pro meio (TV ao Vivo) ao montar a home
-  const middleIndex = Math.floor(props.items.length / 2);
-  if (activeIndex.value !== middleIndex) {
-    select(middleIndex);
+  // Sempre volta para a TV ao Vivo ao montar a home
+  const startIndex = homeIndex();
+  if (activeIndex.value !== startIndex) {
+    select(startIndex);
   }
   void nextTick(() => focusCard());
 

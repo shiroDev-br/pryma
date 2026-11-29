@@ -71,7 +71,34 @@
           />
         </li>
 
-        <li v-for="category in sectionCategories" :key="category.id" class="min-w-0">
+        <li v-if="sectionDef.type === 'vod'" class="min-w-0">
+          <CategoryShortcut
+            to="/sagas"
+            title="Sagas"
+            hint="Franquias na ordem"
+            icon="material-symbols:video-library-rounded"
+            icon-class="text-accent-light"
+            tint="from-accent-light/20 to-blue/10"
+          />
+        </li>
+
+        <li v-if="sectionDef.type !== 'live'" class="min-w-0">
+          <CategoryShortcut
+            :to="`/browse/${section}/maquina-do-tempo`"
+            title="Máquina do tempo"
+            hint="Viaje por década"
+            icon="material-symbols:history-toggle-off-rounded"
+            icon-class="text-[#ff9d5c]"
+            tint="from-[#ff9d5c]/20 to-blue/10"
+          />
+        </li>
+
+        <li
+          v-for="category in sectionCategories"
+          :key="category.id"
+          class="min-w-0"
+          @click.capture="onCategoryClick($event, category)"
+        >
           <CategoryCard
             data-category-card
             :category="category"
@@ -100,11 +127,14 @@
       </button>
     </div>
 
+    <BrowseRecommendations v-if="sectionDef.type !== 'live'" :type="sectionDef.type === 'series' ? 'series' : 'vod'" />
+
     <BrowseHighlights data-highlights :section="section" class="mt-5 lg:mt-6" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { isAdultCategory } from '~/utils/adult';
 import { ALL_CATEGORY_SLUG } from '~/utils/categorySections';
 import type { Category } from '~/types';
 import { RECENTS_SLUG, hasRecentProgress } from '~/utils/recentlyWatched';
@@ -115,14 +145,22 @@ import { directionOf } from '~/utils/remoteKeys';
 definePageMeta({ key: (route) => route.path });
 
 const { section, sectionDef } = useBrowseSection();
-const { categories, sectionCategories } = useSectionCategories(section);
+const { categories, sectionCategories, regularCount } = useSectionCategories(section);
+const adultLock = useAdultLock();
 
-/** Card "Todos": soma das categorias visíveis da seção (adulto fora até desbloquear). */
+/** Categoria adulta: a captura segura o link até a senha ser aceita. */
+async function onCategoryClick(event: MouseEvent, category: Category): Promise<void> {
+  if (!isAdultCategory(category.slug)) return;
+  event.preventDefault();
+  if (await adultLock.requestUnlock()) await navigateTo(`/browse/${section}/${category.slug}`);
+}
+
+/** Card "Todos": soma das categorias da seção, sem a adulta. */
 const allCategory = computed<Category>(() => ({
   id: '__todos__',
   name: section === 'series' ? 'Todas as séries' : 'Todos os filmes',
   slug: ALL_CATEGORY_SLUG,
-  itemCount: sectionCategories.value.reduce((sum, category) => sum + category.itemCount, 0),
+  itemCount: regularCount.value,
   type: sectionDef.type,
 }));
 
@@ -218,10 +256,18 @@ function focusCard(index: number): void {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
 }
 
-function focusHighlights(): void {
+/** Abaixo dos cards vêm as recomendações, quando existem; senão, a faixa inferior. */
+function focusBelowRail(): void {
   root.value
-    ?.querySelector<HTMLElement>('[data-highlights] a, [data-highlights] button')
+    ?.querySelector<HTMLElement>('[data-recommendations] a, [data-highlights] a, [data-highlights] button')
     ?.focus();
+}
+
+function focusLastRecommendationRow(): boolean {
+  const rows = root.value?.querySelectorAll<HTMLElement>('[data-reco-row]');
+  const link = rows?.[rows.length - 1]?.querySelector<HTMLElement>('a');
+  link?.focus();
+  return !!link;
 }
 
 /** Navegação 2D por setas (teclado / controle remoto): ←→ colunas, ↑↓ fileiras e faixa inferior. */
@@ -235,6 +281,16 @@ function onKeydown(event: KeyboardEvent): void {
   // Vindo da faixa inferior: ↑ volta para o último card focado.
   if (target.closest('[data-highlights]')) {
     if (direction === 'up') {
+      event.preventDefault();
+      if (!focusLastRecommendationRow()) focusCard(lastIndex);
+    }
+    return;
+  }
+
+  // ↑ na 1ª fileira de recomendações volta aos cards; o resto fica com o motor global.
+  const recoRow = target.closest('[data-reco-row]');
+  if (recoRow) {
+    if (direction === 'up' && recoRow === root.value?.querySelector('[data-reco-row]')) {
       event.preventDefault();
       focusCard(lastIndex);
     }
@@ -254,7 +310,7 @@ function onKeydown(event: KeyboardEvent): void {
   else {
     event.preventDefault();
     lastIndex = index;
-    focusHighlights();
+    focusBelowRail();
     return;
   }
 
@@ -339,7 +395,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(2, 8, 23, 0.92);
+  background: rgba(var(--color-bg-rgb), 0.92);
   color: #fff;
   transition: background-color 160ms ease, border-color 160ms ease;
 }

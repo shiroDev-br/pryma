@@ -39,7 +39,7 @@
       <div class="flex flex-wrap gap-3">
         <NuxtLink
           :to="mediaHref(media)"
-          class="inline-flex h-11 items-center gap-2 rounded-full bg-blue-dark px-6 text-sm font-semibold text-ink shadow-[0_0_18px_rgba(22,136,255,0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus"
+          class="inline-flex h-11 items-center gap-2 rounded-full bg-blue-dark px-6 text-sm font-semibold text-ink shadow-[0_0_18px_rgba(var(--color-blue-rgb),0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus"
         >
           <Icon :name="primaryIcon" class="h-5 w-5" aria-hidden="true" />
           {{ primaryLabel }}

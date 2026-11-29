@@ -5,7 +5,7 @@
   >
     <!-- Painel: item em destaque + canais em destaque -->
     <div
-      class="grid overflow-hidden rounded-lg border border-white/10 bg-[#06142d]/95 md:grid-cols-[minmax(0,0.78fr)_minmax(0,1fr)]"
+      class="grid overflow-hidden rounded-lg border border-white/10 bg-surface/95 md:grid-cols-[minmax(0,0.78fr)_minmax(0,1fr)]"
     >
       <!-- Item em destaque -->
       <div class="flex items-center gap-3 p-3 sm:gap-4 sm:p-4 md:p-5">
@@ -98,7 +98,7 @@
                   {{ channel.title }}
                 </span>
                 <span class="w-full truncate text-[0.62rem] text-ink-muted sm:text-[0.7rem]">
-                  {{ channel.categoryName ?? 'Ao vivo' }}
+                  {{ channelGroupName(channel.categoryName ?? 'Ao vivo') }}
                 </span>
               </NuxtLink>
             </li>
@@ -119,7 +119,7 @@
 
     <!-- Painel: qualidade / institucional -->
     <div
-      class="flex flex-col justify-between rounded-lg border border-white/10 bg-[#06142d]/95 p-3 sm:p-4 md:p-5"
+      class="flex flex-col justify-between rounded-lg border border-white/10 bg-surface/95 p-3 sm:p-4 md:p-5"
     >
       <div class="flex items-start gap-3">
         <span
@@ -166,6 +166,8 @@
 <script setup lang="ts">
 import { SECTIONS } from '~/constants';
 import type { SectionKey } from '~/constants';
+import { isAdultItem } from '~/utils/adult';
+import { channelGroupName } from '~/utils/live';
 
 const props = defineProps<{
   section: SectionKey;
@@ -180,7 +182,7 @@ const featuredParams = computed(() => ({
   limit: 1,
 }));
 const featuredList = useMediaList(featuredParams);
-const featured = computed(() => featuredList.items.value[0] ?? null);
+const featured = computed(() => featuredList.items.value.find((item) => !isAdultItem(item)) ?? null);
 
 const featuredLabel = computed(() => {
   if (props.section === 'filmes') return 'Filme em destaque';
@@ -202,7 +204,7 @@ watch(featured, () => {
 /* ── Canais em destaque: sempre canais ao vivo, independente da seção ── */
 const channelParams = { type: 'live', sort: '-added', limit: 10 } as const;
 const channelList = useMediaList(channelParams);
-const channels = computed(() => channelList.items.value);
+const channels = computed(() => channelList.items.value.filter((item) => !isAdultItem(item)));
 
 await Promise.all([featuredList.ready, channelList.ready]);
 

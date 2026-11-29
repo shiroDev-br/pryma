@@ -24,6 +24,13 @@
       </div>
 
       <div class="min-w-0 space-y-4">
+        <p
+          v-if="stillWatching"
+          class="inline-flex items-center gap-2 rounded-full border border-blue/50 bg-blue/15 px-3 py-1.5 text-sm font-semibold text-white"
+          role="status"
+        >
+          Ainda está assistindo? Pausamos depois de 2 episódios sem mexer no controle.
+        </p>
         <div class="space-y-2">
           <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">{{ media.title }}</h1>
 
@@ -45,7 +52,7 @@
         <div class="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            class="inline-flex items-center gap-2.5 rounded-full bg-blue px-6 py-3 text-sm font-semibold text-[#04101f] shadow-[0_0_22px_rgba(22,136,255,0.5)] transition hover:bg-blue-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            class="inline-flex items-center gap-2.5 rounded-full bg-blue px-6 py-3 text-sm font-semibold text-[#04101f] shadow-[0_0_22px_rgba(var(--color-blue-rgb),0.5)] transition hover:bg-blue-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             @click="$emit('play')"
           >
             <HudIcon name="play" class="h-4 w-4"/>
@@ -61,6 +68,19 @@
             <HudIcon name="bookmark" v-if="!isFavorite" class="h-4 w-4"/>
             <HudIcon name="bookmarkFilled" v-else class="h-4 w-4 text-blue"/>
             {{ isFavorite ? 'Na sua lista' : 'Minha lista' }}
+          </button>
+
+          <!-- Só em episódio: passa 2 episódios sem ninguém mexer, o 3º abre pausado. -->
+          <button
+            v-if="media.seriesId"
+            type="button"
+            class="inline-flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            :class="autoPauseEpisodes ? 'border-blue/50 bg-blue/15 text-white' : 'border-white/25 text-white/70 hover:border-white/50 hover:bg-white/10'"
+            :aria-pressed="autoPauseEpisodes"
+            @click="setAutoPauseEpisodes(!autoPauseEpisodes)"
+          >
+            <Icon name="material-symbols:bedtime-outline-rounded" class="h-4 w-4" aria-hidden="true" />
+            Pausa automática: {{ autoPauseEpisodes ? 'ligada' : 'desligada' }}
           </button>
         </div>
       </div>
@@ -112,12 +132,15 @@
 <script setup lang="ts">
 import { formatRuntime } from '~/utils/format';
 import type { MediaDetail, MediaSummary } from '~/types/media';
+import { autoPauseEpisodes, setAutoPauseEpisodes } from '~/composables/useNextEpisode';
 
 const props = defineProps<{
   media: MediaDetail;
   primaryLabel: string;
   isFavorite: boolean;
   nextEpisode: MediaSummary | null;
+  /** Pausado pela pausa automática de episódios. */
+  stillWatching?: boolean;
 }>();
 
 defineEmits<{

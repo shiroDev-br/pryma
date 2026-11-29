@@ -171,6 +171,8 @@
 .yt-card {
   display: flex;
   flex-direction: column;
+  /* Ver YoutubeScreen.css: sem isto a capa fica com largura zero em WebView antiga. */
+  align-items: stretch;
   gap: 0.35rem;
   padding: 0;
   border: none;
@@ -217,6 +219,11 @@
   background: rgba(0, 0, 0, 0.8);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.yt-card__kind--live {
+  background: #cc0000;
+  text-transform: uppercase;
 }
 
 .yt-card__title {

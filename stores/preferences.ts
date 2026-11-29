@@ -17,6 +17,10 @@ interface PreferencesState {
   /** Fundo animado em movimento (desligado = só o pôster). */
   backgroundMotion: boolean;
   backgroundHydrated: boolean;
+  /** Tela de descanso depois de um tempo sem usar o controle. */
+  screenSaver: boolean;
+  /** Avisos, placar e gols do time do coração. */
+  gameMode: boolean;
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -50,8 +54,8 @@ function isBackgroundMedia(value: unknown): value is BackgroundMedia {
 
 /** Só os campos do resumo — um MediaDetail traria descrição/EPG pro localStorage. */
 function toSummary(media: MediaSummary): MediaSummary {
-  const { id, title, slug, type, categoryId, categoryName, logoUrl, thumbnailUrl, year, quality, durationSec, isLive, seriesId, season, episode } = media;
-  return { id, title, slug, type, categoryId, categoryName, logoUrl, thumbnailUrl, year, quality, durationSec, isLive, seriesId, season, episode };
+  const { id, title, slug, type, categoryId, categoryName, logoUrl, thumbnailUrl, year, quality, durationSec, isLive, seriesId, season, episode, rating } = media;
+  return { id, title, slug, type, categoryId, categoryName, logoUrl, thumbnailUrl, year, quality, durationSec, isLive, seriesId, season, episode, rating };
 }
 
 /** Preferências do usuário (buscas recentes e favoritos) — persistidas em localStorage. */
@@ -66,6 +70,8 @@ export const usePreferencesStore = defineStore('preferences', {
     backgroundMedia: null,
     backgroundMotion: true,
     backgroundHydrated: false,
+    screenSaver: true,
+    gameMode: true,
   }),
 
   getters: {
@@ -89,6 +95,8 @@ export const usePreferencesStore = defineStore('preferences', {
       const media = readStorage<BackgroundMedia | null>(STORAGE_KEYS.backgroundMedia, null);
       this.backgroundMedia = isBackgroundMedia(media) ? media : null;
       this.backgroundMotion = readStorage<boolean>(STORAGE_KEYS.backgroundMotion, true) !== false;
+      this.screenSaver = readStorage<boolean>(STORAGE_KEYS.screenSaver, true) !== false;
+      this.gameMode = readStorage<boolean>(STORAGE_KEYS.gameMode, true) !== false;
       this.backgroundHydrated = true;
     },
 
@@ -123,6 +131,16 @@ export const usePreferencesStore = defineStore('preferences', {
     setBackgroundMotion(enabled: boolean) {
       this.backgroundMotion = enabled;
       writeStorage(STORAGE_KEYS.backgroundMotion, enabled);
+    },
+
+    setScreenSaver(enabled: boolean) {
+      this.screenSaver = enabled;
+      writeStorage(STORAGE_KEYS.screenSaver, enabled);
+    },
+
+    setGameMode(enabled: boolean) {
+      this.gameMode = enabled;
+      writeStorage(STORAGE_KEYS.gameMode, enabled);
     },
 
     addRecentSearch(query: string) {

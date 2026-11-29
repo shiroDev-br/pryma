@@ -14,6 +14,8 @@ export interface SearchResults extends PaginatedQuery<MediaSummary> {
 export interface UseSearchResultsOptions extends UseSanitizedSearchOptions {
   /** Filtra por tipo (vod/series/live) — ex.: busca "só séries" vinda da categoria. */
   type?: MaybeRefOrGetter<MediaType | null | undefined>;
+  /** Busca dentro da categoria adulta aberta. Fora dela, a API nunca devolve adulto. */
+  adult?: MaybeRefOrGetter<boolean>;
 }
 
 /**
@@ -24,14 +26,18 @@ export function useSearchResults(options: UseSearchResultsOptions = {}): SearchR
   const search = useSanitizedSearch(options);
   const repository = getRepositories().media;
   const type = computed(() => toValue(options.type) ?? null);
+  const adult = computed(() => !!toValue(options.adult));
 
   const fetchPage = (cursor: string | null, signal: AbortSignal) =>
-    repository.search({ q: search.normalizedQuery.value, cursor, type: type.value ?? undefined }, { signal });
+    repository.search(
+      { q: search.normalizedQuery.value, cursor, type: type.value ?? undefined, adult: adult.value },
+      { signal },
+    );
 
   const query = usePaginatedQuery<MediaSummary>(fetchPage, { immediate: false });
 
   watch(
-    [search.normalizedQuery, type],
+    [search.normalizedQuery, type, adult],
     () => {
       if (search.isReady.value) query.refresh();
       else query.reset();

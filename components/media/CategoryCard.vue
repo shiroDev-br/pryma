@@ -21,7 +21,7 @@
 
     <!-- Escurecimento para legibilidade do texto -->
     <div
-      class="absolute inset-0 bg-gradient-to-t from-[#020817]/90 via-[#020817]/35 to-[#020817]/5"
+      class="absolute inset-0 bg-gradient-to-t from-bg/90 via-bg/35 to-bg/5"
       aria-hidden="true"
     />
 
@@ -30,7 +30,7 @@
       <!-- Tile some quando a arte já traz o logo da plataforma (Netflix, HBO…) -->
       <span
         v-if="!visual.hideIcon"
-        class="card-tile flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#050b1c]/90 text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+        class="card-tile flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-bg/90 text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
         aria-hidden="true"
       >
         <Icon :name="visual.icon" class="card-icon" />
@@ -53,7 +53,8 @@
 </template>
 
 <script setup lang="ts">
-import { getCategoryVisual, gradientForHue } from '~/utils/categoryVisuals';
+import { BRAND_GRADIENT, getCategoryVisual, gradientForHue } from '~/utils/categoryVisuals';
+import { ALL_CATEGORY_SLUG } from '~/utils/categorySections';
 import type { Category } from '~/types';
 
 const props = defineProps<{
@@ -62,7 +63,9 @@ const props = defineProps<{
 }>();
 
 const visual = computed(() => getCategoryVisual(props.category.slug));
-const gradient = computed(() => gradientForHue(visual.value.hue));
+const gradient = computed(() =>
+  props.category.slug === ALL_CATEGORY_SLUG ? BRAND_GRADIENT : gradientForHue(visual.value.hue),
+);
 
 const countFormatter = new Intl.NumberFormat('pt-BR');
 

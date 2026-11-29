@@ -1,3 +1,4 @@
+import { prefersNativeHls } from '~/utils/stream';
 import { onBeforeUnmount, ref } from 'vue';
 import type { Ref } from 'vue';
 import { STORAGE_KEYS } from '~/constants';
@@ -69,9 +70,9 @@ function recallGoodSource(group: string): GoodSource | null {
 /* ── Composable ───────────────────────────────────────────────────────── */
 
 /** Imagem parada por isso (já tendo tocado) = travou. */
-const STALL_MS = 5000;
+const STALL_MS = 10_000;
 /** Primeiro quadro de uma fonte nova: conectar no provedor demora mais que um engasgo. */
-const START_MS = 10_000;
+const START_MS = 20_000;
 /** Tocando firme por isso: a fonte volta a ter direito a uma reconexão e a lista recomeça. */
 const STABLE_MS = 60_000;
 /** Aviso "Conectado" some depois disso. */
@@ -80,7 +81,10 @@ const NOTICE_OK_MS = 1500;
 const MAX_ALTERNATIVES = 4;
 /** Pausa antes de cada nova tentativa: fonte que cai na hora não martela o provedor
  *  (nem o aviso pisca rápido demais para ler). */
-const RETRY_GAP_MS = 1000;
+const RETRY_GAP_MS = 2500;
+
+/** Tempo andando sem nenhum quadro: chega de esperar por esta fonte. */
+const NO_PICTURE_MS = 10_000;
 
 export interface UseLiveFailoverOptions {
   videoEl: Ref<HTMLVideoElement | null>;
@@ -98,10 +102,24 @@ export interface UseLiveFailoverOptions {
   stallMs?: number;
   /** Prazo para o 1º quadro de uma fonte (padrão START_MS). */
   startMs?: number;
+  /**
+   * Prévia muda: tempo andando sem imagem é tela preta (codec que o aparelho não
+   * decodifica, decodificador ocupado). Informado, isso conta como falha da fonte.
+   * O player não usa, porque lá rádio sem imagem é um canal válido.
+   */
+  hasPicture?: () => boolean;
+  /** Chamado ao desistir de uma fonte por falta de imagem. */
+  onNoPicture?: () => void;
+  /** Player nativo do APK: o vigia lê o estado dele no lugar do `<video>`. */
+  probe?: () => { currentTime: number; paused: boolean; readyState: number } | null;
 }
 
+/** Diagnósticos de failover por abertura do app — o bastante para ver o padrão sem inundar o log. */
+const MAX_RETRY_REPORTS = 40;
+let retryReports = 0;
+
 /**
- * Failover de canal ao vivo: imagem parada por 5 s (ou erro fatal do motor)
+ * Failover de canal ao vivo: imagem parada por 10 s (ou erro fatal do motor)
  * → reconecta a mesma fonte uma vez → passa para a próxima: o mesmo canal no
  * outro formato (.ts ↔ .m3u8) e depois as outras versões (FHD/HD/SD…), cada
  * uma nos dois formatos. A fonte que funcionou fica lembrada por canal.
@@ -121,6 +139,7 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
   const current = ref<LiveSource | null>(null);
 
   const repository = getRepositories().media;
+  const apiBase = String(useRuntimeConfig().public.apiBaseUrl || '').replace(/\/+$/, '');
   const sessionCache = new Map<string, LiveSource[]>();
   const tried = new Set<string>();
   let reconnected = false;
@@ -130,6 +149,7 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let attachedAt = 0;
   let lastTime = -1;
+  let noPictureSince = 0;
   let lastProgressAt = 0;
   let playingSince = 0;
   let confirmed = false;
@@ -137,9 +157,10 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
   let busy = false;
   /** A fonte nova deu erro enquanto ainda ligava — trata assim que a troca termina. */
   let pendingFail = false;
+  let pendingCause = '';
 
   function sourcesOf(session: PlaybackSession, label: string): LiveSource[] {
-    return [
+    const sources = [
       { mediaId: session.mediaId, url: session.url, protocol: session.protocol, label },
       ...(session.alternates ?? []).map((alt) => ({
         mediaId: session.mediaId,
@@ -148,6 +169,9 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
         label,
       })),
     ];
+    if (!prefersNativeHls(videoEl.value)) return sources;
+    const isHls = (source: LiveSource): boolean => /m3u8/i.test(source.url);
+    return [...sources.filter(isHls), ...sources.filter((source) => !isHls(source))];
   }
 
   async function resolve(media: MediaSummary): Promise<LiveSource[]> {
@@ -201,6 +225,7 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
     current.value = source;
     attachedAt = performance.now();
     lastTime = -1;
+    noPictureSince = 0;
     lastProgressAt = 0;
     playingSince = 0;
     confirmed = false;
@@ -215,7 +240,7 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
 
   /** Vigia: o tempo do vídeo precisa andar enquanto ele devia estar tocando. */
   function check(): void {
-    const video = videoEl.value;
+    const video = options.probe?.() ?? videoEl.value;
     if (!video || !current.value || exhausted.value || busy) return;
     if (typeof document !== 'undefined' && document.hidden) return;
 
@@ -223,6 +248,15 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
     if (video.currentTime !== lastTime && video.currentTime > 0) {
       lastTime = video.currentTime;
       lastProgressAt = now;
+      if (options.hasPicture && !options.hasPicture()) {
+        if (!noPictureSince) noPictureSince = now;
+        if (now - noPictureSince > NO_PICTURE_MS) {
+          options.onNoPicture?.();
+          void failover('sem imagem');
+        }
+        return; // sem imagem não é saudável: não lembra esta fonte como boa
+      }
+      noPictureSince = 0;
       if (!playingSince) playingSince = now;
       onHealthy(now);
       return;
@@ -231,7 +265,31 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
     if (video.paused && lastProgressAt && video.readyState >= 3) return;
 
     const stalled = lastProgressAt ? now - lastProgressAt > stallMs : now - attachedAt > startMs;
-    if (stalled) void failover();
+    if (stalled) void failover(lastProgressAt ? 'travou' : 'não começou');
+  }
+
+  /**
+   * Cada tentativa vai ao log da API (`docker logs api-pryma-api | grep pvretry`):
+   * motivo, formato, há quanto tempo a fonte estava ligada e se chegou a tocar.
+   * Nunca leva a URL — ela tem usuário e senha do provedor.
+   */
+  function reportRetry(cause: string, source: LiveSource, step: 'reconnect' | 'switch'): void {
+    if (retryReports >= MAX_RETRY_REPORTS) return;
+    retryReports += 1;
+    try {
+      const params = new URLSearchParams({
+        pvretry: step,
+        why: cause.slice(0, 100),
+        fmt: formatOf(source.url),
+        ms: String(Math.round(performance.now() - attachedAt)),
+        played: lastProgressAt ? '1' : '0',
+        id: source.mediaId,
+        ua: navigator.userAgent.slice(0, 120),
+      });
+      void fetch(`${apiBase}/api/v1/health?${params}`, { mode: 'no-cors', keepalive: true }).catch(() => undefined);
+    } catch {
+      // Diagnóstico é descartável.
+    }
   }
 
   function onHealthy(now: number): void {
@@ -252,11 +310,12 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
   }
 
   /** Travou (vigia) ou o motor desistiu: reconecta uma vez, depois troca de fonte. */
-  async function failover(): Promise<void> {
+  async function failover(cause: string): Promise<void> {
     const source = current.value;
     if (!source || exhausted.value || busy) return;
     const gen = ++generation;
     busy = true;
+    reportRetry(cause, source, reconnected ? 'switch' : 'reconnect');
     try {
       await switchSource(source, gen);
     } finally {
@@ -264,17 +323,22 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
         busy = false;
         if (pendingFail) {
           pendingFail = false;
-          void failover();
+          void failover(pendingCause);
         }
       }
     }
   }
 
   async function switchSource(source: LiveSource, gen: number): Promise<void> {
+    // Antes do `detach`, que zera o estado da fonte.
+    const hadPlayed = lastProgressAt > 0;
     options.detach();
     if (!reconnected) {
       reconnected = true;
-      setNotice('Reconectando…');
+      // Fonte que nem começou: a 2ª tentativa faz parte de conectar (o provedor
+      // costuma recusar a conexão enquanto ainda conta a do canal anterior).
+      // "Reconectando…" só quando o canal estava passando e caiu.
+      if (hadPlayed) setNotice('Reconectando…');
       await wait(RETRY_GAP_MS);
       if (gen !== generation) return;
       await play(source);
@@ -311,12 +375,12 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
 
     let first: LiveSource | null = null;
     const remembered = options.useRemembered?.() === false ? null : recallGoodSource(groupKey(media));
-    if (remembered) {
-      const rememberedMedia = candidates().find((item) => item.id === remembered.mediaId);
-      if (rememberedMedia) {
-        const sources = await resolve(rememberedMedia);
-        first = sources.find((item) => formatOf(item.url) === remembered.format) ?? null;
-      }
+    // Lembra só o formato (.ts/.m3u8) da versão pedida. Abrir outra versão no lugar
+    // da escolhida acendia o botão errado (SD com o canal HD aberto) e o botão da
+    // versão escolhida não fazia nada.
+    if (remembered && remembered.mediaId === media.id) {
+      const sources = await resolve(media);
+      first = sources.find((item) => formatOf(item.url) === remembered.format) ?? null;
     }
     if (gen !== generation) return;
     first ??= (await resolve(media))[0] ?? null;
@@ -332,9 +396,13 @@ export function useLiveFailover(options: UseLiveFailoverOptions) {
   }
 
   /** Motor desistiu (erro fatal) — trata como travamento. */
-  function fail(): void {
-    if (busy) pendingFail = true;
-    else void failover();
+  function fail(cause = 'erro do motor'): void {
+    if (busy) {
+      pendingFail = true;
+      pendingCause = cause;
+    } else {
+      void failover(cause);
+    }
   }
 
   /** "Tentar de novo" depois de esgotar: recomeça a lista inteira. */

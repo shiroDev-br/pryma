@@ -33,14 +33,17 @@
         <div ref="listEl" class="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
           <LoadingState v-if="loading" message="Carregando jogos…" class="h-64 justify-center" />
 
+          <!-- Erro da API de futebol só tranca a tela se o servidor também não tiver jogos. -->
           <ErrorState
-            v-else-if="error"
+            v-else-if="error && rows.length === 0 && !channelsLoading"
             title="Erro ao carregar"
             :message="error"
             :on-retry="() => loadFixtures()"
           />
 
-          <div v-else-if="fixtures.length === 0" class="text-center py-12 text-ink-muted">
+          <LoadingState v-else-if="rows.length === 0 && channelsLoading" message="Procurando jogos no seu servidor…" class="h-64 justify-center" />
+
+          <div v-else-if="rows.length === 0" class="text-center py-12 text-ink-muted">
             <Icon name="material-symbols:event-busy" class="h-12 w-12 mx-auto mb-3 text-ink-muted/50" aria-hidden="true" />
             <p class="text-sm">Nenhum jogo agendado para este dia.</p>
           </div>
@@ -58,58 +61,98 @@
               <tbody>
                 <!-- Linha focável: o D-pad anda jogo a jogo (antes só os "Assistir"
                      recebiam foco e a lista não rolava). OK abre a transmissão. -->
+                <template v-for="row in rows" :key="row.key">
                 <tr
-                  v-for="fixture in fixtures"
-                  :key="fixture.id"
+                  v-if="row.kind === 'api'"
                   tabindex="0"
                   data-fixture-row
                   class="fixture-row border-b border-white/5 hover:bg-white/[0.02] transition-colors focus:outline-none"
-                  :class="{ 'fixture-row--playable': getMatch(fixture.id) }"
-                  @keydown.enter.self="openMatch(fixture.id)"
-                  @click="openMatch(fixture.id)"
+                  :class="{ 'fixture-row--playable': getMatch(row.fixture.id) }"
+                  @keydown.enter.self="openRow(row)"
+                  @click="openRow(row)"
                 >
-                  <td class="py-3 pr-3 text-[0.7rem] font-medium tabular-nums text-ink">{{ formatTime(fixture.timestamp) }}</td>
+                  <td class="py-3 pr-3 text-[0.7rem] font-medium tabular-nums text-ink">{{ formatTime(row.fixture.timestamp) }}</td>
                   <td class="py-3 pr-3">
                     <div class="flex items-center justify-between gap-2">
                       <div class="flex items-center gap-2 min-w-0 flex-1">
-                        <img :src="fixture.home.logo" :alt="fixture.home.name" class="h-5 w-5 shrink-0 object-contain" loading="lazy" />
-                        <span class="truncate font-medium text-ink">{{ fixture.home.name }}</span>
+                        <img :src="row.fixture.home.logo" :alt="row.fixture.home.name" class="h-5 w-5 shrink-0 object-contain" loading="lazy" />
+                        <span class="truncate font-medium text-ink">{{ row.fixture.home.name }}</span>
                       </div>
                       <span class="text-ink-muted/50 px-1.5">vs</span>
                       <div class="flex items-center gap-2 min-w-0 flex-1 text-right">
-                        <span class="truncate font-medium text-ink">{{ fixture.away.name }}</span>
-                        <img :src="fixture.away.logo" :alt="fixture.away.name" class="h-5 w-5 shrink-0 object-contain" loading="lazy" />
+                        <span class="truncate font-medium text-ink">{{ row.fixture.away.name }}</span>
+                        <img :src="row.fixture.away.logo" :alt="row.fixture.away.name" class="h-5 w-5 shrink-0 object-contain" loading="lazy" />
                       </div>
                     </div>
                   </td>
                   <td class="py-3 pr-3 text-[0.65rem] text-ink-muted truncate max-w-[12ch]">
                     <div class="flex items-center gap-1.5">
-                      <img :src="fixture.league.logo" :alt="fixture.league.name" class="h-4 w-4 shrink-0 object-contain" loading="lazy" />
-                      <span>{{ fixture.league.name }}</span>
+                      <img :src="row.fixture.league.logo" :alt="row.fixture.league.name" class="h-4 w-4 shrink-0 object-contain" loading="lazy" />
+                      <span>{{ row.fixture.league.name }}</span>
                     </div>
                   </td>
                   <td class="py-3">
                     <div class="flex items-center gap-2">
                       <span
                         class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.55rem] font-semibold uppercase tracking-[0.1em]"
-                        :class="statusClass(fixture.status.short)"
+                        :class="statusClass(row.fixture.status.short)"
                       >
-                        {{ statusLabel(fixture.status.short) }}
+                        {{ statusLabel(row.fixture.status.short) }}
                       </span>
 
                       <!-- Canal que transmite (EPG): OK na linha abre direto o primeiro. -->
                       <span
-                        v-if="getMatch(fixture.id)"
+                        v-if="getMatch(row.fixture.id)"
                         class="inline-flex min-w-0 items-center gap-1 px-2 py-1 rounded-md bg-blue/20 text-blue text-[0.6rem] font-semibold"
-                        :title="channelNames(fixture.id)"
+                        :title="channelNames(row.fixture.id)"
                       >
                         <Icon name="material-symbols:play-arrow-rounded" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span class="truncate">{{ channelNames(fixture.id) }}</span>
+                        <span class="truncate">{{ channelNames(row.fixture.id) }}</span>
                       </span>
                       <span v-else-if="channelsLoading" class="text-[0.6rem] text-ink-muted">Procurando canal…</span>
                     </div>
                   </td>
                 </tr>
+
+                <!-- Jogo que só o servidor tem (pasta "Jogos do dia" do painel): sempre abre canal. -->
+                <tr
+                  v-else
+                  tabindex="0"
+                  data-fixture-row
+                  class="fixture-row fixture-row--playable border-b border-white/5 hover:bg-white/[0.02] transition-colors focus:outline-none"
+                  @keydown.enter.self="openRow(row)"
+                  @click="openRow(row)"
+                >
+                  <td class="py-3 pr-3 text-[0.7rem] font-medium tabular-nums text-ink">
+                    {{ row.game.kickoff ? formatTime(Date.parse(row.game.kickoff) / 1000) : '—' }}
+                  </td>
+                  <td class="py-3 pr-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <Icon name="material-symbols:sports-soccer" class="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        <span class="truncate font-medium text-ink">{{ row.game.home }}</span>
+                      </div>
+                      <span class="text-ink-muted/50 px-1.5">vs</span>
+                      <div class="flex items-center gap-2 min-w-0 flex-1 justify-end text-right">
+                        <span class="truncate font-medium text-ink">{{ row.game.away }}</span>
+                        <Icon name="material-symbols:sports-soccer" class="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-3 pr-3 text-[0.65rem] text-ink-muted truncate max-w-[12ch]">
+                    {{ row.game.league ?? 'Do seu servidor' }}
+                  </td>
+                  <td class="py-3">
+                    <span
+                      class="inline-flex min-w-0 items-center gap-1 px-2 py-1 rounded-md bg-blue/20 text-blue text-[0.6rem] font-semibold"
+                      :title="shortNames(row.game.channels)"
+                    >
+                      <Icon name="material-symbols:play-arrow-rounded" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span class="truncate">{{ shortNames(row.game.channels) }}</span>
+                    </span>
+                  </td>
+                </tr>
+                </template>
               </tbody>
             </table>
           </div>
@@ -123,6 +166,9 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useDayFixtures } from '~/composables/useDayFixtures';
 import { useFixtureChannels } from '~/composables/useFixtureChannels';
+import type { DayFixture } from '~/composables/useDayFixtures';
+import type { MediaSummary, ServerDayGame } from '~/types';
+import { fixtureStatusLabel as statusLabel } from '~/utils/fixtureStatus';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
@@ -140,10 +186,32 @@ useBackLayer(() => props.isOpen, () => close());
 const emit = defineEmits<{ close: [] }>();
 
 const { isLoading, error, data, fetchFixtures } = useDayFixtures();
-const { matches, findChannels, isLoading: channelsLoading } = useFixtureChannels();
+const { matches, serverGames, findChannels, isLoading: channelsLoading } = useFixtureChannels();
 
 const loading = computed(() => isLoading.value);
 const fixtures = computed(() => data.value?.fixtures ?? []);
+
+type TableRow =
+  | { kind: 'api'; key: string; at: number; fixture: DayFixture }
+  | { kind: 'server'; key: string; at: number; game: ServerDayGame };
+
+/** Jogos da API de futebol + os que só o servidor tem, por horário (sem hora vai ao fim). */
+const rows = computed<TableRow[]>(() => {
+  const list: TableRow[] = fixtures.value.map((fixture) => ({
+    kind: 'api',
+    key: `api-${fixture.id}`,
+    at: fixture.timestamp * 1000,
+    fixture,
+  }));
+  for (const game of serverGames.value) {
+    list.push({ kind: 'server', key: `srv-${game.key}`, at: game.kickoff ? Date.parse(game.kickoff) : Infinity, game });
+  }
+  return list.sort((a, b) => a.at - b.at);
+});
+
+function rowChannel(row: TableRow): MediaSummary | null {
+  return row.kind === 'server' ? (row.game.channels[0] ?? null) : (getMatch(row.fixture.id)?.channel ?? null);
+}
 
 function getMatch(fixtureId: number) {
   return matches.value.get(fixtureId) ?? null;
@@ -151,9 +219,11 @@ function getMatch(fixtureId: number) {
 
 /** "SporTV · Premiere Clubes" — nomes curtos dos canais que passam o jogo. */
 function channelNames(fixtureId: number): string {
-  const match = getMatch(fixtureId);
-  if (!match) return '';
-  return match.channels
+  return shortNames(getMatch(fixtureId)?.channels ?? []);
+}
+
+function shortNames(channels: MediaSummary[]): string {
+  return channels
     .map((channel) => channel.title.replace(/\s+(FHD|HD|SD|4K|UHD|H\.?265|HEVC)\b.*$/i, '').trim())
     .join(' · ');
 }
@@ -161,9 +231,9 @@ function channelNames(fixtureId: number): string {
 const formattedDate = computed(() => {
   // Prioriza a data concreta que o servidor resolveu (fuso America/Sao_Paulo);
   // props.date é o fallback quando ainda não há resposta.
+  // Sem nenhuma (API de futebol fora do ar): hoje — os jogos do servidor são de hoje.
   const iso = data.value?.date ?? props.date;
-  if (!iso) return '';
-  const d = new Date(iso + 'T12:00:00');
+  const d = iso ? new Date(iso + 'T12:00:00') : new Date();
   return format(d, "EEEE, d 'de' MMMM", { locale: ptBR });
 });
 
@@ -184,8 +254,9 @@ watch(
 
 async function loadFixtures(): Promise<void> {
   const result = await fetchFixtures(props.date);
-  // A tabela aparece já; os canais chegam em seguida (a API cruza com o EPG).
-  if (result?.fixtures?.length) await findChannels(result.fixtures);
+  // A tabela aparece já; os canais (e os jogos que só o servidor tem) chegam em
+  // seguida. Vai mesmo sem jogos da API de futebol: o servidor pode ter os dele.
+  await findChannels(result?.fixtures ?? []);
 }
 
 function close(): void {
@@ -198,7 +269,7 @@ const listEl = ref<HTMLElement | null>(null);
 /** Quem abriu o modal — recebe o foco de volta ao fechar. */
 let opener: HTMLElement | null = null;
 
-function rows(): HTMLElement[] {
+function rowEls(): HTMLElement[] {
   return Array.from(listEl.value?.querySelectorAll<HTMLElement>('[data-fixture-row]') ?? []);
 }
 
@@ -219,7 +290,7 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-  const list = rows();
+  const list = rowEls();
   if (list.length === 0) return;
   event.preventDefault();
   const index = list.indexOf(document.activeElement as HTMLElement);
@@ -238,11 +309,11 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 /** OK/clique numa linha com transmissão abre direto o melhor canal do jogo. */
-function openMatch(fixtureId: number): void {
-  const match = getMatch(fixtureId);
-  if (!match) return;
+function openRow(row: TableRow): void {
+  const channel = rowChannel(row);
+  if (!channel) return;
   close();
-  void navigateTo(`/medias/${match.channel.slug}`);
+  void navigateTo(`/medias/${channel.slug}`);
 }
 
 // Abriu: guarda quem abriu e, quando os jogos chegam, foca o primeiro.
@@ -255,7 +326,7 @@ watch(
       // Jogos já em cache (reabriu): o watch de `fixtures` não dispara.
       // Sem jogos ainda (carregando/vazio): foco no "Fechar", nunca atrás do modal.
       void nextTick(() => {
-        const first = rows()[0];
+        const first = rowEls()[0];
         if (first) focusRow(first);
         else listEl.value?.parentElement?.querySelector<HTMLElement>('header button')?.focus();
       });
@@ -266,20 +337,21 @@ watch(
   },
 );
 
-watch(fixtures, async (list) => {
+watch(rows, async (list) => {
   if (!props.isOpen || list.length === 0) return;
   await nextTick();
-  focusRow(rows()[0]);
+  focusRow(rowEls()[0]);
 });
 
 // Canais chegaram (a API cruza com o EPG depois da tabela): se o foco ainda está
 // no 1º jogo e ele não tem transmissão, pula pro 1º jogo que tem — OK já abre.
-watch(matches, async (found) => {
-  if (!props.isOpen || found.size === 0) return;
+watch([matches, serverGames], async () => {
+  if (!props.isOpen) return;
   await nextTick();
-  const list = rows();
-  if (document.activeElement !== list[0] || getMatch(fixtures.value[0]?.id ?? -1)) return;
-  const index = fixtures.value.findIndex((fixture) => found.has(fixture.id));
+  const list = rowEls();
+  const first = rows.value[0];
+  if (document.activeElement !== list[0] || !first || rowChannel(first)) return;
+  const index = rows.value.findIndex((row) => rowChannel(row));
   if (index >= 0) focusRow(list[index]);
 });
 
@@ -315,45 +387,6 @@ function statusClass(short: string): string {
   }
 }
 
-function statusLabel(short: string): string {
-  switch (short) {
-    case 'NS':
-    case 'TBD':
-      return 'Agendado';
-    case '1H':
-      return '1º Tempo';
-    case 'HT':
-      return 'Intervalo';
-    case '2H':
-      return '2º Tempo';
-    case 'ET':
-      return 'Prorrogação';
-    case 'BT':
-      return 'Intervalo Prorrog.';
-    case 'P':
-      return 'Pênaltis';
-    case 'LIVE':
-      return 'Ao Vivo';
-    case 'FT':
-      return 'Encerrado';
-    case 'AET':
-      return 'Encerrado (Prorr.)';
-    case 'PEN':
-      return 'Pênaltis';
-    case 'PST':
-      return 'Adiado';
-    case 'CANC':
-      return 'Cancelado';
-    case 'ABD':
-      return 'Abandonado';
-    case 'AWD':
-      return 'WO';
-    case 'WO':
-      return 'WO';
-    default:
-      return short;
-  }
-}
 </script>
 
 <style scoped>
@@ -378,8 +411,8 @@ function statusLabel(short: string): string {
 
 /* Linha em foco — anel visível no D-pad (o tr não tem :focus-visible confiável na TV). */
 .fixture-row:focus {
-  background: rgba(22, 136, 255, 0.14);
-  box-shadow: inset 9px 0 0 #1688ff;
+  background: rgba(var(--color-blue-rgb), 0.14);
+  box-shadow: inset 9px 0 0 var(--color-blue);
 }
 
 .day-fixtures-overlay {

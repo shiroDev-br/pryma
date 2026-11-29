@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import { usePreferencesStore } from '~/stores/preferences';
+import { isAdultItem } from '~/utils/adult';
 import type { MediaSummary } from '~/types';
 
 const { onGridKeydown } = useGridNav();
@@ -43,7 +44,7 @@ const items = computed<MediaSummary[]>(() =>
   [...preferences.favorites]
     .reverse()
     .map((id) => preferences.favoriteItems[id])
-    .filter((item): item is MediaSummary => !!item && item.type === sectionDef.type),
+    .filter((item): item is MediaSummary => !!item && item.type === sectionDef.type && !isAdultItem(item)),
 );
 
 const resultLabel = computed(() => {

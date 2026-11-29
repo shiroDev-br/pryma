@@ -26,6 +26,17 @@
             />
             Fundo animado: {{ preferences.backgroundMotion ? 'ligado' : 'desligado' }}
           </button>
+          <!-- Só na TV: no celular a própria tela do aparelho apaga. -->
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-sm border px-4 py-2 text-sm transition-colors duration-fast focus:outline-none focus-visible:shadow-focus"
+            :class="preferences.screenSaver ? 'border-blue/60 bg-blue-dark/20 text-ink' : 'border-line bg-surface text-ink-muted'"
+            :aria-pressed="preferences.screenSaver"
+            @click="preferences.setScreenSaver(!preferences.screenSaver)"
+          >
+            <Icon name="material-symbols:bedtime-outline-rounded" class="h-4 w-4" aria-hidden="true" />
+            Tela de descanso: {{ preferences.screenSaver ? 'ligada' : 'desligada' }}
+          </button>
           <NuxtLink
             to="/"
             class="rounded-sm border border-line bg-surface px-4 py-2 text-sm text-ink transition-colors duration-fast hover:border-blue-dark hover:text-blue-light"
@@ -36,6 +47,13 @@
       </div>
       <p class="text-sm text-ink-muted">
         Toque numa arte para aplicar — a prévia já aparece atrás desta tela e a escolha fica salva neste dispositivo.
+      </p>
+      <p class="text-sm text-ink-muted">Os fundos de time também trocam as cores do app.</p>
+      <p v-if="preferences.backgroundHydrated && theme && !themeWallpaper" class="text-sm text-ink" role="status">
+        Seu provedor ativou o tema “{{ theme.name }}”: as cores dele valem no lugar das cores do time.
+      </p>
+      <p v-if="preferences.backgroundHydrated && themeWallpaper" class="text-sm text-ink" role="status">
+        Seu provedor ativou o tema “{{ theme?.name }}”, com fundo próprio. Sua escolha fica guardada e volta quando ele sair.
       </p>
     </header>
 
@@ -202,6 +220,7 @@
 </template>
 
 <script setup lang="ts">
+const { theme, wallpaper: themeWallpaper } = useAppTheme();
 import { BLANK_POSTER, WALLPAPERS_PAGE_SIZE } from '~/constants';
 import { releaseVideo } from '~/utils/video';
 import { getRepositories } from '~/repositories';

@@ -118,7 +118,7 @@ function closeDayFixtures(): void {
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
   height: 100%;
-  background: rgba(2, 8, 23, 0.55);
+  background: rgba(var(--color-bg-rgb), 0.55);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -144,7 +144,7 @@ function closeDayFixtures(): void {
 }
 
 .featured__col:focus {
-  background: rgba(22, 136, 255, 0.14);
+  background: rgba(var(--color-blue-rgb), 0.14);
 }
 
 .featured__match {
@@ -165,7 +165,7 @@ function closeDayFixtures(): void {
   height: 1.35rem;
   width: 1.35rem;
   object-fit: contain;
-  filter: drop-shadow(0 0 6px rgba(22, 136, 255, 0.45));
+  filter: drop-shadow(0 0 6px rgba(var(--color-blue-rgb), 0.45));
 }
 
 .featured__label {

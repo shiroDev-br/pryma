@@ -4,7 +4,13 @@ import type { MediaRepository } from '~/repositories/contracts';
 import { tmdbSized, withListArt } from '~/utils/imageSize';
 import type {
   Category,
-  FixtureChannels,
+  Decade,
+  LiveScore,
+  UpstreamFixture,
+  UpstreamTeam,
+  RecommendationRow,
+  DayGames,
+  ApiRequestOptions,
   FixtureQuery,
   GuideProgram,
   MediaDetail,
@@ -13,6 +19,8 @@ import type {
   NowNext,
   Paginated,
   PlaybackSession,
+  SagaDetail,
+  SagaSummary,
   SearchParams,
   Suggestion,
 } from '~/types';
@@ -49,9 +57,54 @@ function listArt<T extends { items: MediaSummary[] }>(page: T): T {
 }
 
 export function createHttpMediaRepository(client: HttpClient): MediaRepository {
+  async function fetchDayGames(fixtures: FixtureQuery[], options?: ApiRequestOptions): Promise<DayGames> {
+    const raw = await client.post<{
+      matches: { fixtureId: number; program: RawEpgProgram; channels: MediaSummary[] }[];
+      // API antiga não manda `events`.
+      events?: { key: string; home: string; away: string; kickoff: string | null; league: string | null; channels: MediaSummary[] }[];
+    }>(LIVE_ENDPOINTS.fixtureChannels, { fixtures }, options);
+    return {
+      matches: raw.matches.map((match) => ({
+        fixtureId: match.fixtureId,
+        program: mapEpgProgram(match.program, false)!,
+        channels: match.channels.map(withListArt),
+      })),
+      events: (raw.events ?? []).map((event) => ({ ...event, channels: event.channels.map(withListArt) })),
+    };
+  }
+
   return {
     listCategories: (options) =>
       client.get<{ items: Category[] }>(ENDPOINTS.categories, undefined, options),
+
+    recommendations: (type, seeds, options) =>
+      client.get<RecommendationRow[]>(ENDPOINTS.mediaRecommendations, { type, seed: seeds }, options),
+
+    liveScore: (fixtureId, options) => client.get<LiveScore>(ENDPOINTS.footballLive(fixtureId), undefined, options),
+    footballFixtures: (date, options) =>
+      client.get<{ items: UpstreamFixture[] }>(ENDPOINTS.footballFixtures, { date }, options),
+    footballTeams: (search, options) =>
+      client.get<{ items: UpstreamTeam[] }>(ENDPOINTS.footballTeams, { search }, options),
+
+    listDecades: (type, options) => client.get<Decade[]>(ENDPOINTS.mediaDecades, { type }, options),
+
+    listSagas: (params, options) =>
+      client
+        .get<Paginated<SagaSummary>>(
+        ENDPOINTS.mediaSagas,
+        { limit: params.limit, cursor: params.cursor },
+        options,
+      )
+        .then((page) => ({
+          ...page,
+          items: page.items.map((saga) => ({
+            ...saga,
+            thumbnailUrl: tmdbSized(saga.thumbnailUrl, 'w342'),
+          })),
+        })),
+
+    getSaga: (id, options) =>
+      client.get<SagaDetail>(ENDPOINTS.mediaSaga(id), undefined, options).then(listArt),
 
     listMedia: (query: MediaQuery, options) =>
       client
@@ -65,6 +118,7 @@ export function createHttpMediaRepository(client: HttpClient): MediaRepository {
           sort: query.sort,
           series: query.series,
           season: query.season,
+          decade: query.decade,
         },
         options,
       )
@@ -92,20 +146,15 @@ export function createHttpMediaRepository(client: HttpClient): MediaRepository {
 
     fixtureChannels: async (fixtures: FixtureQuery[], options) => {
       if (fixtures.length === 0) return [];
-      const raw = await client.post<{
-        matches: { fixtureId: number; program: RawEpgProgram; channels: MediaSummary[] }[];
-      }>(LIVE_ENDPOINTS.fixtureChannels, { fixtures }, options);
-      return raw.matches.map((match) => ({
-        fixtureId: match.fixtureId,
-        program: mapEpgProgram(match.program, false)!,
-        channels: match.channels.map(withListArt),
-      }));
+      return (await fetchDayGames(fixtures, options)).matches;
     },
+
+    dayGames: (fixtures: FixtureQuery[], options) => fetchDayGames(fixtures, options),
 
     search: (params: SearchParams, options) =>
       client.get<Paginated<MediaSummary>>(
         ENDPOINTS.search,
-        { q: params.q, limit: params.limit, cursor: params.cursor, type: params.type },
+        { q: params.q, limit: params.limit, cursor: params.cursor, type: params.type, adult: params.adult || undefined },
         options,
       ).then(listArt),
 

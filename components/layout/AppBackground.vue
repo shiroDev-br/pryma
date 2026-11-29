@@ -2,7 +2,7 @@
   <!-- Camada própria (`app-bg`): o fundo é caro de pintar (máscara, filtro,
        multiply, ruído) e é estático — isolado, a animação dos cards por cima
        não obriga a repintá-lo a cada quadro. -->
-  <div class="app-bg pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg" aria-hidden="true">
+  <div class="app-bg nv-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg" aria-hidden="true">
     <!-- Base: preto profundo com grafite sutil no topo. -->
     <div class="bg-ambient absolute inset-0" />
 
@@ -81,8 +81,8 @@
       style="
         background: radial-gradient(
           55% 50% at 50% 50%,
-          rgba(11, 92, 255, 0.14) 0%,
-          rgba(11, 92, 255, 0.05) 45%,
+          rgba(var(--color-blue-dark-rgb), 0.14) 0%,
+          rgba(var(--color-blue-dark-rgb), 0.05) 45%,
           transparent 72%
         );
       "
@@ -113,6 +113,8 @@ import { usePreferencesStore } from '~/stores/preferences';
 const preferences = usePreferencesStore();
 const { selectedId, selectedUrl, selectedMedia, resetMissing } = useBackgrounds();
 const motionSuspended = useBackgroundMotionSuspended();
+// Modo desempenho: o fundo fica no pôster (o vídeo em loop é o que mais pesa na TV).
+const { isPerformance } = useAppMode();
 const apiBase = String(useRuntimeConfig().public.apiBaseUrl || '').replace(/\/+$/, '');
 
 /** Sem quadro nenhum nesse prazo (TV fraca, rede lenta): desiste e fica no pôster. */
@@ -153,7 +155,7 @@ function readEnvironment(): void {
 const videoSrc = computed(() => {
   const media = selectedMedia.value;
   if (!media || !preferences.backgroundMotion) return '';
-  if (env.reducedMotion || env.saveData || motionSuspended.value) return '';
+  if (env.reducedMotion || env.saveData || motionSuspended.value || isPerformance.value) return '';
   const src = env.hd ? media.video1080Url : media.video720Url;
   return src === failedSrc.value ? '' : src;
 });
@@ -299,8 +301,8 @@ const isDefault = computed(() => selectedId.value === 'none');
    filter/mix-blend (cada um forçava uma superfície extra na GPU). */
 .mountain__tint {
   background:
-    linear-gradient(180deg, rgba(2, 8, 23, 0.6) 0%, rgba(2, 8, 23, 0.2) 40%, rgba(2, 8, 23, 0.45) 100%),
-    linear-gradient(135deg, rgba(6, 16, 50, 0.62) 0%, rgba(14, 8, 38, 0.5) 100%);
+    linear-gradient(180deg, rgba(var(--color-bg-rgb), 0.6) 0%, rgba(var(--color-bg-rgb), 0.2) 40%, rgba(var(--color-bg-rgb), 0.45) 100%),
+    linear-gradient(135deg, rgba(var(--color-surface-rgb), 0.62) 0%, rgba(var(--color-bg-rgb), 0.5) 100%);
 }
 
 /* A montanha "emerge" do fundo: em vez de máscara (transparência), degradês da
@@ -308,7 +310,7 @@ const isDefault = computed(() => selectedId.value === 'none');
 .mountain__fade {
   background:
     linear-gradient(180deg, transparent 52%, var(--color-bg) 100%),
-    linear-gradient(90deg, var(--color-bg) 0%, rgba(2, 8, 23, 0) 42%);
+    linear-gradient(90deg, var(--color-bg) 0%, rgba(var(--color-bg-rgb), 0) 42%);
 }
 
 /* Entrada suave quando a imagem aparece (o `prefers-reduced-motion` do

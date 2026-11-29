@@ -1,5 +1,6 @@
 <template>
   <div class="yt-player">
+    <div class="yt-player__main">
     <div class="yt-player__frame-wrap">
       <div ref="frameEl" class="yt-player__frame" :aria-label="`Player: ${entry.title}`" />
 
@@ -18,6 +19,8 @@
         {{ playerError }}
       </div>
     </div>
+
+    <YoutubeTransport :player="player" />
 
     <div class="yt-player__bar">
       <div class="yt-player__meta">
@@ -75,6 +78,16 @@
     <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="yt-player__credit" tabindex="-1">
       Conteúdo hospedado no YouTube
     </a>
+    </div>
+
+    <ClientOnly v-if="entry.kind === 'playlist'">
+      <YoutubeEpisodeList
+        :playlist-id="entry.youtubeId"
+        :title="entry.title"
+        :active-id="activeId"
+        @pick="player.playVideoId($event)"
+      />
+    </ClientOnly>
   </div>
 </template>
 

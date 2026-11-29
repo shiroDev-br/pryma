@@ -1,5 +1,6 @@
 import { useRuntimeConfig } from '#imports';
 import { FOOTBALL_MIN_SEARCH_CHARS, FOOTBALL_RESULT_LIMIT } from '~/constants';
+import { getRepositories } from '~/repositories';
 import { createApiError } from '~/utils/errors';
 import { normalizeText } from '~/utils/sanitize';
 import type { ApiError } from '~/types';
@@ -10,24 +11,20 @@ import type {
   NextFixtureResponse,
   TeamSearchResponse,
   UpstreamFixture,
+  UpstreamTeam,
 } from '~/types';
 
 /**
- * API-Football v3 (https://v3.football.api-sports.io) direto do cliente.
+ * Jogos e times da API-Football, sempre pela nossa API (`/football/*`).
  *
- * No APK não existe Nitro — a chave vive no bundle (runtimeConfig.public)
- * e a política de cota mora aqui (plano free: 100 req/dia):
- *  1. cache em memória por dia de calendário (jogos) e por query (times);
- *  2. deduplicação de requests em voo;
- *  3. teto diário persistido em localStorage: estourou, só serve cache.
+ * A cota do plano é da chave inteira, somando todos os aparelhos: quando cada
+ * app chamava o provedor, poucas dezenas de TVs gastavam o dia de manhã. A API
+ * faz uma consulta por dia para todos; aqui só fica um cache da sessão e a
+ * deduplicação de pedidos em voo.
  */
 
-const BASE_URL = 'https://v3.football.api-sports.io';
-const UPSTREAM_TIMEOUT_MS = 10_000;
-const DAILY_UPSTREAM_LIMIT = 80;
 const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_QUERY_LENGTH = 60;
-const BUDGET_KEY = 'iptv.footballBudget';
 
 function footballError(message: string, status = 502): ApiError {
   return createApiError(status, 'football_error', message);
@@ -79,28 +76,6 @@ function footballTimezone(): string {
   return useRuntimeConfig().public.footballTimezone || 'America/Sao_Paulo';
 }
 
-/* ── Orçamento diário (localStorage) ───────────────────────────────────────── */
-
-function readBudget(): { day: string; used: number } {
-  if (typeof localStorage === 'undefined') return { day: '', used: 0 };
-  try {
-    const raw = localStorage.getItem(BUDGET_KEY);
-    const parsed = raw ? (JSON.parse(raw) as { day?: string; used?: number }) : null;
-    return { day: parsed?.day ?? '', used: parsed?.used ?? 0 };
-  } catch {
-    return { day: '', used: 0 };
-  }
-}
-
-function writeBudget(budget: { day: string; used: number }): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(BUDGET_KEY, JSON.stringify(budget));
-  } catch {
-    // Sem storage, o limite fica só em memória.
-  }
-}
-
 /* ── Cache + dedup ─────────────────────────────────────────────────────────── */
 
 interface CacheEntry {
@@ -137,9 +112,7 @@ async function withCache<T>(key: string, expiresAt: number, loader: () => Promis
     })
     .catch((error: unknown) => {
       const stale = cache.get(key);
-      const isQuotaDown =
-        typeof error === 'object' && error !== null && (error as ApiError).status === 503;
-      if (stale && isQuotaDown) return stale.value as T;
+      if (stale) return stale.value as T;
       throw error;
     })
     .finally(() => {
@@ -150,89 +123,7 @@ async function withCache<T>(key: string, expiresAt: number, loader: () => Promis
   return request;
 }
 
-/* ── Upstream ──────────────────────────────────────────────────────────────── */
-
-interface ApiSportsPayload<T> {
-  errors: string[] | Record<string, string>;
-  results: number;
-  response: T[];
-}
-
-function assertErrors(payload: ApiSportsPayload<unknown>): void {
-  const { errors } = payload;
-  const messages = Array.isArray(errors)
-    ? errors
-    : errors && typeof errors === 'object'
-      ? Object.values(errors)
-      : [];
-
-  if (messages.length === 0) return;
-
-  const message = messages.join(' ');
-  if (/free plans/i.test(message)) {
-    throw footballError('O plano atual da API-Football não permite esta consulta.');
-  }
-  throw footballError(message);
-}
-
-async function upstream<T>(
-  path: string,
-  query: Record<string, string | number | undefined>,
-  tz: string,
-): Promise<T[]> {
-  const { footballApiKey } = useRuntimeConfig().public;
-
-  if (!footballApiKey) {
-    throw footballError('Chave da API-Football não configurada (FOOTBALL_API_KEY).', 503);
-  }
-
-  const today = isoDateInTz(new Date(), tz);
-  const budget = readBudget();
-  if (budget.day !== today) {
-    budget.day = today;
-    budget.used = 0;
-  }
-  if (budget.used >= DAILY_UPSTREAM_LIMIT) {
-    throw footballError('Cota diária da API-Football atingida. Tente novamente amanhã.', 503);
-  }
-
-  const url = new URL(path, BASE_URL);
-  for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined && value !== '') url.searchParams.set(name, String(value));
-  }
-
-  budget.used += 1;
-  writeBudget(budget);
-
-  let response: Response;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-    response = await fetch(url, {
-      headers: { accept: 'application/json', 'x-apisports-key': footballApiKey },
-      signal: controller.signal,
-    }).finally(() => clearTimeout(timer));
-  } catch {
-    throw footballError('API-Football indisponível no momento.');
-  }
-
-  if (response.status === 429) {
-    throw footballError('Limite de requisições da API-Football atingido.', 429);
-  }
-  if (!response.ok) {
-    throw footballError(`API-Football respondeu ${response.status}.`);
-  }
-
-  const payload = (await response.json()) as ApiSportsPayload<T>;
-  assertErrors(payload);
-  return payload.response ?? [];
-}
-
 /* ── Busca de times ────────────────────────────────────────────────────────── */
-
-interface UpstreamTeam {
-  team: { id: number; name: string; logo: string; country: string; code: string | null; national: boolean };
-}
 
 function toFavoriteTeam(row: UpstreamTeam): FavoriteTeam {
   return {
@@ -261,7 +152,6 @@ function rankTeams(items: FavoriteTeam[], query: string): FavoriteTeam[] {
 
 /** Busca de times — cacheada 24h por query normalizada. */
 export async function searchFootballTeams(rawQuery: string): Promise<TeamSearchResponse> {
-  const tz = footballTimezone();
   const normalized = normalizeText(rawQuery).slice(0, MAX_QUERY_LENGTH);
 
   if (normalized.length < FOOTBALL_MIN_SEARCH_CHARS) {
@@ -271,11 +161,10 @@ export async function searchFootballTeams(rawQuery: string): Promise<TeamSearchR
   const raw = rawQuery.trim().slice(0, MAX_QUERY_LENGTH);
   const key = `teams:${normalized}`;
 
-  const rows = await withCache(
-    key,
-    Date.now() + SEARCH_TTL_MS,
-    () => upstream<UpstreamTeam>('/teams', { search: raw }, tz),
-  );
+  const rows = await withCache(key, Date.now() + SEARCH_TTL_MS, async () => {
+    const { items } = await getRepositories().media.footballTeams(raw);
+    return items;
+  });
 
   const items = rankTeams(rows.map(toFavoriteTeam), normalized).slice(0, FOOTBALL_RESULT_LIMIT);
   return { items };
@@ -304,62 +193,12 @@ function toNextFixture(row: UpstreamFixture): NextFixture {
   };
 }
 
-/**
- * Ligas exibidas no app — as que passam na TV brasileira. IDs da API-Football
- * (conferidos em /leagues). Fora daqui o jogo nem entra em "Jogos do dia" e,
- * por isso, também não ganha canal: a Copa do Brasil fora da lista escondia
- * os jogos de Globo/SporTV/Premiere.
- */
-const ALLOWED_LEAGUE_IDS = new Set<number>([
-  // Brasil
-  71,   // Brasileirão Série A
-  72,   // Brasileirão Série B
-  75,   // Brasileirão Série C
-  73,   // Copa do Brasil
-  632,  // Supercopa do Brasil
-  612,  // Copa do Nordeste
-  475,  // Paulistão
-  624,  // Carioca
-  629,  // Mineiro
-  477,  // Gaúcho
-  74,   // Brasileirão Feminino
-  // América do Sul
-  13,   // Libertadores
-  11,   // Sul-Americana (o 14 é a UEFA Youth League)
-  541,  // Recopa Sul-Americana
-  128,  // Campeonato Argentino
-  // Europa — clubes
-  2,    // Champions League
-  3,    // Europa League
-  848,  // Conference League
-  531,  // Supercopa da UEFA
-  39,   // Premier League
-  45,   // FA Cup
-  48,   // Copa da Liga Inglesa
-  140,  // La Liga
-  143,  // Copa do Rei
-  135,  // Serie A (Itália)
-  137,  // Copa da Itália
-  78,   // Bundesliga
-  61,   // Ligue 1
-  94,   // Liga Portugal
-  // Seleções / mundial
-  1,    // Copa do Mundo
-  15,   // Mundial de Clubes
-  9,    // Copa América
-  34,   // Eliminatórias (América do Sul)
-]);
-
-/** Jogos de um dia — cacheia até 06:00 do dia seguinte (refaz às 6h da manhã). */
+/** Jogos de um dia (ligas da TV brasileira, filtradas na API) — cache até 06:00 do dia seguinte. */
 async function dayFixtures(iso: string): Promise<UpstreamFixture[]> {
-  const tz = footballTimezone();
-  const all = await withCache(
-    `fixtures:${iso}`,
-    nextMorning6Epoch(iso, tz),
-    () => upstream<UpstreamFixture>('/fixtures', { date: iso, timezone: tz }, tz),
-  );
-
-  return all.filter((fixture) => ALLOWED_LEAGUE_IDS.has(fixture.league.id));
+  return withCache(`fixtures:${iso}`, nextMorning6Epoch(iso, footballTimezone()), async () => {
+    const { items } = await getRepositories().media.footballFixtures(iso);
+    return items;
+  });
 }
 
 /** Todos os jogos de um dia (default: hoje no fuso configurado) — shape de DayFixturesResponse. */

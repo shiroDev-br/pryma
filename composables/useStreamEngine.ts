@@ -1,7 +1,7 @@
 // Só tipos — as bibliotecas entram por import dinâmico (utils/stream).
 import type Hls from 'hls.js';
 import type mpegts from 'mpegts.js';
-import { canPlayNativeHls, loadHls, loadMpegts, streamKindOf } from '~/utils/stream';
+import { canPlayNativeHls, loadHls, loadMpegts, prefersNativeHls, streamKindOf } from '~/utils/stream';
 import type { HlsCtor } from '~/utils/stream';
 import { releaseVideo } from '~/utils/video';
 
@@ -11,9 +11,9 @@ function dbg(...args: unknown[]): void {
   if (import.meta.dev) console.log(...args);
 }
 
-/** Erros fatais de rede: novas tentativas com espera crescente (1s, 2s, 4s) — sem
+/** Erros fatais de rede: novas tentativas com espera crescente (1s, 2s, 4s, 8s, 16s) — sem
  *  isso o `startLoad()` imediato virava um loop de requisições num link caído. */
-const MAX_NETWORK_RETRIES = 3;
+const MAX_NETWORK_RETRIES = 5;
 /** Erros de mídia: `recoverMediaError` no máximo isso, depois cai pro mpegts. */
 const MAX_MEDIA_RECOVERIES = 2;
 
@@ -85,7 +85,7 @@ export function useStreamEngine(options: StreamEngineOptions = {}): StreamEngine
       const Hls = await loadHls();
       if (generation !== streamGeneration) return; // tela trocou durante o import
 
-      if (Hls.isSupported()) {
+      if (!prefersNativeHls(video) && Hls.isSupported()) {
         dbg('[Player] Using hls.js');
         attachHls(video, url, Hls);
       } else if (canPlayNativeHls(video)) {
@@ -227,6 +227,10 @@ export function useStreamEngine(options: StreamEngineOptions = {}): StreamEngine
         stashInitialSize: 128,
         // Sem isto o buffer cresce a sessão inteira e estoura a memória da TV.
         autoCleanupSourceBuffer: true,
+        // O padrão limpa só acima de 3 min para trás (~100 MB em 1080p). No Fire Stick
+        // (1 GB) horas de ao vivo derrubavam o WebView e o app reabria na home.
+        autoCleanupMaxBackwardDuration: 30,
+        autoCleanupMinBackwardDuration: 15,
       },
     );
 

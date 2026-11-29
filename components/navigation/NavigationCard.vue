@@ -27,14 +27,15 @@
       class="absolute inset-0 overflow-hidden rounded-[var(--radius-lg)] border transition-colors duration-normal"
       :class="
         isActive
-          ? 'border-transparent bg-[linear-gradient(168deg,rgba(8,26,66,0.85)_0%,rgba(2,8,28,0.82)_100%)]'
-          : 'border-white/[0.1] bg-[linear-gradient(168deg,rgba(10,22,48,0.5)_0%,rgba(2,6,18,0.7)_100%)] group-hover:border-blue-dark/50'
+          ? 'border-transparent bg-[linear-gradient(168deg,rgba(var(--color-surface-elevated-rgb),0.85)_0%,rgba(var(--color-bg-rgb),0.82)_100%)]'
+          : 'border-white/[0.1] bg-[linear-gradient(168deg,rgba(var(--color-surface-rgb),0.5)_0%,rgba(var(--color-bg-rgb),0.7)_100%)] group-hover:border-blue-dark/50'
       "
       aria-hidden="true"
     >
       <!-- Imagem do card. -->
       <span
         v-if="item.image"
+        data-card-art
         class="absolute inset-0 bg-cover bg-center transition-opacity duration-normal"
         :class="isActive ? 'opacity-55' : 'opacity-45'"
         :style="{ backgroundImage: `url(${item.image})` }"
@@ -45,8 +46,8 @@
         class="absolute inset-0"
         :style="{
           background: isActive
-            ? 'linear-gradient(180deg, rgba(2,8,28,0.35) 0%, rgba(2,8,28,0.7) 55%, rgba(2,8,28,0.88) 100%)'
-            : 'linear-gradient(180deg, rgba(2,8,23,0.05) 0%, rgba(2,8,23,0.55) 52%, rgba(2,8,23,0.92) 100%)',
+            ? 'linear-gradient(180deg, rgba(var(--color-bg-rgb),0.35) 0%, rgba(var(--color-bg-rgb),0.7) 55%, rgba(var(--color-bg-rgb),0.88) 100%)'
+            : 'linear-gradient(180deg, rgba(var(--color-bg-rgb),0.05) 0%, rgba(var(--color-bg-rgb),0.55) 52%, rgba(var(--color-bg-rgb),0.92) 100%)',
         }"
       />
 
@@ -56,7 +57,7 @@
         class="absolute inset-0"
         style="
           background:
-            radial-gradient(85% 55% at 50% -8%, rgba(77, 157, 255, 0.28), transparent 60%),
+            radial-gradient(85% 55% at 50% -8%, rgba(var(--color-blue-light-rgb), 0.28), transparent 60%),
             linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%);
         "
       />
@@ -129,8 +130,8 @@
         class="flex shrink-0 items-center justify-center rounded-full border transition-colors duration-fast"
           :class="
             isActive
-              ? 'mt-2.5 h-8 w-8 border-[#4d9dff]/70 bg-[#0b3a9c]/60 text-ink shadow-[0_0_16px_rgba(22,136,255,0.45)] group-hover:bg-[#0b5cff]/70'
-              : 'mt-2.5 h-7 w-7 border-white/30 bg-black/25 text-ink group-hover:border-[#1688ff] group-hover:text-blue-light'
+              ? 'mt-2.5 h-8 w-8 border-blue-light/70 bg-blue-dark/60 text-ink shadow-[0_0_16px_rgba(var(--color-blue-rgb),0.45)] group-hover:bg-blue-dark/70'
+              : 'mt-2.5 h-7 w-7 border-white/30 bg-black/25 text-ink group-hover:border-blue group-hover:text-blue-light'
           "
         aria-hidden="true"
       >
@@ -275,8 +276,8 @@ function onClick(event: MouseEvent): void {
   inset: 0;
   border-radius: var(--radius-lg);
   box-shadow:
-    0 0 34px rgba(22, 136, 255, 0.45),
-    0 0 100px rgba(11, 92, 255, 0.22);
+    0 0 34px rgba(var(--color-blue-rgb), 0.45),
+    0 0 100px rgba(var(--color-blue-dark-rgb), 0.22);
 }
 
 /* Reflexo azul no piso, logo abaixo do card. */

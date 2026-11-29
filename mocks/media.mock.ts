@@ -132,7 +132,73 @@ function listSeriesEpisodes(
   };
 }
 
+const MOCK_SAGAS = [
+  { id: 'saga-classica', name: 'Saga clássica', start: 12 },
+  { id: 'outra-saga', name: 'Outra saga', start: 40 },
+];
+
 export const mockMediaRepository: MediaRepository = {
+  async recommendations(_type, seeds) {
+    await simulateLatency();
+    return seeds.slice(0, 2).map((seedId, row) => ({
+      seedId,
+      seedTitle: `Título recente ${row + 1}`,
+      items: Array.from({ length: 12 }, (_, index) => generateMediaDetail(60 + row * 20 + index)),
+    }));
+  },
+
+  /** Mock: `iptv.mockScore` no localStorage simula o placar para testar sem API. */
+  async liveScore(fixtureId) {
+    const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem('iptv.mockScore');
+    const score = saved ? (JSON.parse(saved) as { home: number; away: number; elapsed: number }) : null;
+    return {
+      fixtureId,
+      live: !!score,
+      home: score?.home ?? null,
+      away: score?.away ?? null,
+      status: score ? '2H' : null,
+      elapsed: score?.elapsed ?? null,
+    };
+  },
+
+  /** Mock: sem API não há jogos nem times (o futebol passa só pela API). */
+  async footballFixtures() {
+    return { items: [] };
+  },
+
+  async footballTeams() {
+    return { items: [] };
+  },
+
+  async listDecades() {
+    await simulateLatency();
+    return [1970, 1980, 1990, 2000, 2010, 2020].map((decade, index) => ({ decade, count: 48 + index }));
+  },
+
+  async listSagas() {
+    await simulateLatency();
+    const items = await Promise.all(
+      MOCK_SAGAS.map(async (saga) => ({
+        id: saga.id,
+        name: saga.name,
+        movieCount: 4,
+        thumbnailUrl: generateMediaDetail(saga.start).thumbnailUrl,
+      })),
+    );
+    return { items, nextCursor: null, total: items.length };
+  },
+
+  async getSaga(id) {
+    await simulateLatency();
+    const saga = MOCK_SAGAS.find((item) => item.id === id);
+    if (!saga) throw createApiError(404, 'not_found', 'Saga não encontrada.');
+    return {
+      id: saga.id,
+      name: saga.name,
+      items: [0, 1, 2, 3].map((offset) => generateMediaDetail(saga.start + offset)),
+    };
+  },
+
   async listCategories() {
     await simulateLatency();
     return { items: getMockCategories() };
@@ -174,7 +240,16 @@ export const mockMediaRepository: MediaRepository = {
 
   async getMedia(id) {
     await simulateLatency();
-    return generateMediaDetail(requireIndex(id));
+    const detail = generateMediaDetail(requireIndex(id));
+    if (detail.type === 'live') return detail;
+    // Versões para exercitar o seletor da tela de detalhes.
+    return {
+      ...detail,
+      versions: [
+        { id: detail.id, slug: detail.slug, label: 'Dublado', quality: detail.quality, seriesId: detail.seriesId },
+        { id: detail.id, slug: detail.slug, label: 'Legendado', quality: detail.quality, seriesId: detail.seriesId },
+      ].map((version, index) => (index ? { ...version, id: `${version.id}0` } : version)),
+    };
   },
 
   async getPlayback(id) {
@@ -232,6 +307,21 @@ export const mockMediaRepository: MediaRepository = {
         },
         channels: live.slice(index % 3, (index % 3) + 2),
       }));
+  },
+
+  async dayGames(fixtures) {
+    const matches = await this.fixtureChannels(fixtures);
+    const live = (await this.listMedia({ type: 'live', limit: 4 })).items;
+    const at = new Date();
+    at.setHours(21, 30, 0, 0);
+    // Jogo que só o "servidor" tem (pasta Jogos do dia), sem par na API de futebol.
+    return {
+      matches,
+      events: [
+        { key: 'mock-1', home: 'Sport', away: 'Náutico', kickoff: at.toISOString(), league: 'Pernambucano', channels: live.slice(0, 2) },
+        { key: 'mock-2', home: 'Remo', away: 'Paysandu', kickoff: null, league: null, channels: live.slice(2, 3) },
+      ],
+    };
   },
 
   async search(params) {

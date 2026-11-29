@@ -70,8 +70,9 @@
           @click="play(video)"
         >
           <span class="yt-card__thumb">
-            <img :src="youtubeCardThumb(video.thumbnailUrl)" alt="" loading="lazy" decoding="async" />
-            <span v-if="video.durationSec" class="yt-card__kind tabular-nums">{{ formatDuration(video.durationSec) }}</span>
+            <img :src="youtubeCardThumb(video.thumbnailUrl)" alt="" decoding="async" />
+            <span v-if="video.isLive" class="yt-card__kind yt-card__kind--live">Ao vivo</span>
+            <span v-else-if="video.durationSec" class="yt-card__kind tabular-nums">{{ formatDuration(video.durationSec) }}</span>
           </span>
           <span class="yt-card__title">{{ video.title }}</span>
           <span class="yt-card__channel">
@@ -82,8 +83,8 @@
         </button>
       </div>
 
-      <!-- Em alta: rolagem infinita. Busca: botão (cada página gasta 100 de cota). -->
-      <div v-if="hasNext && !error && !query" ref="sentinelEl" class="yt-feed__sentinel" aria-hidden="true" />
+      <!-- Em alta: rolagem infinita. Busca e ao vivo: botão (cada página gasta 100 de cota). -->
+      <div v-if="hasNext && !error && !costlyPages" ref="sentinelEl" class="yt-feed__sentinel" aria-hidden="true" />
       <div v-if="isLoading" class="yt-feed__more" role="status">
         <Icon name="svg-spinners:ring-resize" class="h-6 w-6" aria-hidden="true" />
       </div>
@@ -93,7 +94,7 @@
           Tentar novamente
         </button>
       </div>
-      <div v-else-if="hasNext && query" class="yt-feed__more">
+      <div v-else-if="hasNext && costlyPages" class="yt-feed__more">
         <button type="button" class="yt-feed__retry" data-nav="yt-feed-more" @click="loadMore">Mais resultados</button>
       </div>
     </template>

@@ -67,7 +67,7 @@ export function useLiveQualityVariants(
     if (!items) {
       try {
         const repository = getRepositories().media;
-        const result = await repository.search({ q: base, type: 'live', limit: 50 });
+        const result = await repository.search({ q: base, type: 'live', limit: 100 });
         items = result.items.filter((item) => splitQualitySuffix(item.title).base.toLowerCase() === key);
         variantCache.set(key, items);
       } catch {

@@ -71,6 +71,11 @@ export interface UpstreamFixture {
   };
 }
 
+/** Linha de time de `GET /football/teams` (formato da API-Football). */
+export interface UpstreamTeam {
+  team: { id: number; name: string; logo: string; country: string; code: string | null; national: boolean };
+}
+
 /** Resposta de GET /api/football/day. */
 export interface DayFixturesResponse {
   date: string;

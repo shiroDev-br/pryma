@@ -52,11 +52,13 @@ const user = auth.user;
 
 const nav = computed(() => [
   { to: '/admin', label: 'Clientes' },
+  { to: '/admin/temas', label: 'Temas' },
   ...(isAdmin(user.value)
     ? [
         { to: '/admin/revendedores', label: 'Revendedores' },
         { to: '/admin/servidores', label: 'Servidores' },
         { to: '/admin/wallpapers', label: 'Wallpapers' },
+        { to: '/admin/avisos', label: 'Avisos' },
       ]
     : []),
 ]);

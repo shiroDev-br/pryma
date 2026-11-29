@@ -58,7 +58,7 @@
           </button>
           <ul
             v-if="speedOpen"
-            class="absolute right-0 top-full z-10 mt-2 w-24 overflow-hidden rounded-lg border border-white/15 bg-[#06142d]/95 py-1 shadow-card"
+            class="absolute right-0 top-full z-10 mt-2 w-24 overflow-hidden rounded-lg border border-white/15 bg-surface/95 py-1 shadow-card"
             role="menu"
           >
             <li v-for="rate in SPEED_OPTIONS" :key="rate">
@@ -123,7 +123,7 @@
             :style="{ width: `${progressRatio * 100}%` }"
           />
           <div
-            class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue opacity-0 shadow-[0_0_10px_rgba(22,136,255,0.8)] transition-opacity group-hover:opacity-100"
+            class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue opacity-0 shadow-[0_0_10px_rgba(var(--color-blue-rgb),0.8)] transition-opacity group-hover:opacity-100"
             :style="{ left: `${progressRatio * 100}%` }"
           />
         </div>
@@ -138,7 +138,7 @@
           <button
             v-if="!live || !playing"
             type="button"
-            class="grid h-14 w-14 place-items-center rounded-full border border-blue/60 bg-[#0b3a9c]/70 text-white shadow-[0_0_18px_rgba(22,136,255,0.45)] transition hover:border-blue hover:bg-[#0b3a9c]/90"
+            class="grid h-14 w-14 place-items-center rounded-full border border-blue/60 bg-blue-dark/70 text-white shadow-[0_0_18px_rgba(var(--color-blue-rgb),0.45)] transition hover:border-blue hover:bg-blue-dark/90"
             :aria-label="playing ? 'Pausar' : 'Reproduzir'"
             @click="$emit('toggle-play')"
           >
@@ -183,7 +183,7 @@
           </button>
           <ul
             v-if="qualityOpen"
-            class="absolute bottom-full left-1/2 z-10 mb-2 w-28 -translate-x-1/2 overflow-hidden rounded-lg border border-white/15 bg-[#06142d]/95 py-1 shadow-card"
+            class="absolute bottom-full left-1/2 z-10 mb-2 w-28 -translate-x-1/2 overflow-hidden rounded-lg border border-white/15 bg-surface/95 py-1 shadow-card"
             role="menu"
             aria-label="Qualidades disponíveis"
           >
@@ -240,6 +240,16 @@
           </button>
 
           <button
+            v-if="pipSupported"
+            type="button"
+            class="grid h-10 w-10 place-items-center rounded-full text-white/90 transition hover:bg-white/10"
+            aria-label="Picture-in-picture (janela flutuante)"
+            @click="$emit('toggle-pip')"
+          >
+            <HudIcon name="pip" class="h-5 w-5"/>
+          </button>
+
+          <button
             type="button"
             class="hidden h-10 w-10 place-items-center rounded-full text-white/90 transition hover:bg-white/10 sm:grid"
             :aria-label="isFullscreen ? 'Ajustar à tela' : 'Tela cheia (preencher)'"
@@ -276,6 +286,7 @@ const emit = defineEmits<{
   'set-speed': [rate: number];
   'toggle-captions': [];
   'toggle-fullscreen': [];
+  'toggle-pip': [];
   'select-quality': [slug: string];
 }>();
 
@@ -288,6 +299,8 @@ const props = withDefaults(
     volume: number;
     muted: boolean;
     isFullscreen: boolean;
+    /** Celular com PiP: mostra o botão da janela flutuante. */
+    pipSupported?: boolean;
     speed: number;
     hasCaptions: boolean;
     captionsOn: boolean;

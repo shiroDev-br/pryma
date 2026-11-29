@@ -14,6 +14,8 @@ export type MediaSort =
 
 /** Item leve de listagem — nunca inclui descrição, atores ou gêneros. */
 export interface MediaSummary {
+  /** Nota do provedor (0–10); ausente em canal ao vivo, lista M3U ou título sem nota. */
+  rating?: number | null;
   id: string;
   title: string;
   slug: string;
@@ -34,6 +36,16 @@ export interface MediaSummary {
   episode: number | null;
 }
 
+/** Outro corte da mesma obra: dublado, legendado, 4K… */
+export interface MediaVersion {
+  id: string;
+  slug: string;
+  /** Texto do botão, pronto para mostrar ("Dublado · 4K HDR"). */
+  label: string;
+  quality: MediaQuality | null;
+  seriesId: string | null;
+}
+
 export interface MediaDetail extends MediaSummary {
   description: string | null;
   genres: string[];
@@ -46,9 +58,46 @@ export interface MediaDetail extends MediaSummary {
   trailerId?: string | null;
   /** Arte larga de fundo (backdrop) — a tela de detalhes cai no pôster sem ela. */
   backdropUrl?: string | null;
-  /** Nota do provedor (0–10). */
-  rating?: number | null;
   director?: string | null;
+  /** Versões disponíveis; vazio quando só existe uma. */
+  versions?: MediaVersion[];
+}
+
+export interface SagaSummary {
+  id: string;
+  name: string;
+  movieCount: number;
+  thumbnailUrl: string | null;
+}
+
+export interface SagaDetail {
+  id: string;
+  name: string;
+  /** Em ordem de lançamento. */
+  items: MediaSummary[];
+}
+
+export interface RecommendationRow {
+  seedId: string;
+  /** "Porque você assistiu <seedTitle>". */
+  seedTitle: string;
+  items: MediaSummary[];
+}
+
+/** Placar compartilhado pelo servidor. `live: false` também cobre "placar indisponível". */
+export interface LiveScore {
+  fixtureId: number;
+  live: boolean;
+  home: number | null;
+  away: number | null;
+  status: string | null;
+  elapsed: number | null;
+}
+
+export interface Decade {
+  /** 1990 = 1990–1999. */
+  decade: number;
+  count: number;
 }
 
 export interface Category {
@@ -99,6 +148,8 @@ export interface MediaQuery {
   series?: string;
   /** Filtra temporada — exige `series`. */
   season?: number;
+  /** Só obras da década (1990 = 1990–1999). */
+  decade?: number;
 }
 
 export interface SearchParams {
@@ -106,6 +157,8 @@ export interface SearchParams {
   limit?: number;
   cursor?: string | null;
   type?: MediaType;
+  /** Só títulos adultos (grupo adulto aberto). A API nunca os mistura. */
+  adult?: boolean;
 }
 
 /** Agora/a seguir de um canal live — nulls quando não há EPG. */
@@ -131,6 +184,25 @@ export interface FixtureChannels {
   channels: MediaSummary[];
 }
 
+/**
+ * Jogo que só o servidor do cliente tem: canal de evento ("19:30 - Palmeiras X
+ * Remo | Brasileirão") que nenhum jogo da API de futebol reconheceu.
+ */
+export interface ServerDayGame {
+  key: string;
+  home: string;
+  away: string;
+  /** ISO; null quando o nome do canal não traz hora. */
+  kickoff: string | null;
+  league: string | null;
+  channels: MediaSummary[];
+}
+
+export interface DayGames {
+  matches: FixtureChannels[];
+  events: ServerDayGame[];
+}
+
 export interface GuideProgram {
   title: string;
   description: string | null;
@@ -142,7 +214,7 @@ export interface GuideProgram {
 
 /* ── YouTube (feed da aba YouTube) ────────────────────────────────────── */
 
-/** Vídeo do feed — só os que tocam no player embutido (sem Shorts/ao vivo). */
+/** Vídeo do feed — só os que tocam no player embutido (sem Shorts). */
 export interface YoutubeVideo {
   videoId: string;
   title: string;
@@ -151,6 +223,8 @@ export interface YoutubeVideo {
   durationSec: number | null;
   viewCount: number | null;
   publishedAt: string | null;
+  /** Transmissão no ar agora (chip "Ao vivo"). */
+  isLive: boolean;
 }
 
 /* ── MTV (§6.14/6.15) ─────────────────────────────────────────────────── */

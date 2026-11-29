@@ -13,6 +13,8 @@ export interface UserPlaylist {
   catalogId: string | null;
   itemCount: number;
   syncedAt: string | null;
+  /** DNS do painel quando o app baixa a lista sozinho (servidor no modo aparelho). */
+  deviceBase?: string | null;
 }
 
 export interface User {
@@ -29,6 +31,15 @@ export interface User {
 export interface LoginPayload {
   username: string;
   password: string;
+  /** O app já entrou neste servidor no modo aparelho (a API não alcança o painel). */
+  deviceServerId?: string;
+}
+
+/** Servidor em que o próprio app entra e baixa a lista. */
+export interface DeviceServer {
+  id: string;
+  name: string;
+  url: string;
 }
 
 export interface UpdateProfilePayload {

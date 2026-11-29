@@ -57,6 +57,11 @@
   transition: background 0.2s ease, color 0.2s ease;
 }
 
+/* Telas com uma aba só não têm a <nav> que empurrava o botão para a direita. */
+.yt-screen__home {
+  margin-left: auto;
+}
+
 .yt-screen__tab:hover,
 .yt-screen__home:hover {
   background: rgba(255, 255, 255, 0.16);
@@ -101,6 +106,9 @@
 .yt-card {
   display: flex;
   flex-direction: column;
+  /* O padrão do Chrome em <button> é flex-start: sem aspect-ratio (WebView antiga)
+     a capa só tem imagem absoluta dentro, então ficava com largura zero. */
+  align-items: stretch;
   gap: 0.35rem;
   padding: 0;
   border: none;
@@ -187,10 +195,6 @@
   .yt-screen__tabs {
     order: 3;
     flex-basis: 100%;
-  }
-
-  .yt-screen__home {
-    margin-left: auto;
   }
 
   .yt-screen__body {

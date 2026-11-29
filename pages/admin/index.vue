@@ -4,8 +4,27 @@
 
     <p class="mb-6 text-[0.82rem] leading-relaxed text-ink-muted">
       Não há cadastro manual: no primeiro login no app, o usuário e a senha são procurados nos servidores cadastrados e
-      o cliente aparece aqui, vinculado ao servidor que aceitou a conta.
+      a conta é criada.
+      <template v-if="admin">Escolha o revendedor de cada cliente na tabela.</template>
+      <template v-else>Depois disso, vincule o cliente abaixo para vê-lo aqui e aplicar o seu tema no app dele.</template>
     </p>
+
+    <!-- Vincular: o login do cliente prova que a conta é de quem está pedindo. -->
+    <form v-if="!admin" class="adm-card mb-6 flex flex-wrap items-end gap-3 p-5" autocomplete="off" @submit.prevent="claimClient">
+      <label class="min-w-[12rem] flex-1">
+        <span class="adm-label">Usuário do cliente</span>
+        <input v-model="claim.username" class="adm-input" type="text" required maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" />
+      </label>
+      <label class="min-w-[12rem] flex-1">
+        <span class="adm-label">Senha do cliente</span>
+        <input v-model="claim.password" class="adm-input" type="password" required maxlength="200" autocomplete="new-password" />
+      </label>
+      <button type="submit" class="adm-btn adm-btn--primary" :disabled="claiming">
+        <Icon :name="claiming ? 'svg-spinners:ring-resize' : 'material-symbols:person-add-rounded'" class="h-4 w-4" aria-hidden="true" />
+        {{ claiming ? 'Vinculando…' : 'Vincular cliente' }}
+      </button>
+      <p v-if="claimError" class="adm-alert adm-alert--error w-full" role="alert">{{ claimError }}</p>
+    </form>
 
     <p v-if="notice" class="adm-alert adm-alert--success mb-6" role="status">{{ notice }}</p>
     <p v-if="actionError" class="adm-alert adm-alert--error mb-6" role="alert">{{ actionError }}</p>
@@ -38,7 +57,7 @@
         {{ clients.error.value?.message }}
       </p>
       <p v-else-if="!clients.items.value.length" class="px-5 py-10 text-center text-sm text-ink-muted">
-        {{ hasFilters ? 'Nenhum cliente encontrado com esses filtros.' : 'Nenhum cliente entrou no app ainda.' }}
+        {{ hasFilters ? 'Nenhum cliente encontrado com esses filtros.' : admin ? 'Nenhum cliente entrou no app ainda.' : 'Nenhum cliente vinculado ainda. Use o formulário acima.' }}
       </p>
       <table v-else class="adm-table adm-table--stack">
         <thead>
@@ -67,7 +86,19 @@
                 </span>
               </div>
             </td>
-            <td v-if="admin" class="text-ink-muted" data-label="Revendedor">{{ client.resellerUsername ?? '—' }}</td>
+            <td v-if="admin" data-label="Revendedor">
+              <select
+                class="adm-select"
+                :value="client.resellerId ?? ''"
+                :disabled="moving.has(client.id)"
+                :aria-label="`Revendedor de ${client.name || client.username}`"
+                @change="moveClient(client, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">Sem revendedor</option>
+                <option v-if="auth.user.value" :value="auth.user.value.id">Administrador (você)</option>
+                <option v-for="r in resellers" :key="r.id" :value="r.id">{{ r.username }}</option>
+              </select>
+            </td>
             <td class="whitespace-nowrap text-ink-muted" data-label="Cadastro">{{ formatDateTime(client.createdAt) }}</td>
             <td>
               <div class="flex justify-end gap-2">
@@ -81,6 +112,16 @@
                 >
                   <Icon name="material-symbols:sync-rounded" class="h-4 w-4" aria-hidden="true" />
                   Verificar
+                </button>
+                <button
+                  v-if="!admin"
+                  type="button"
+                  class="adm-btn adm-btn--sm"
+                  :aria-label="`Desvincular ${client.name || client.username}`"
+                  @click="askRelease(client)"
+                >
+                  <Icon name="material-symbols:link-off-rounded" class="h-4 w-4" aria-hidden="true" />
+                  Desvincular
                 </button>
                 <button
                   type="button"
@@ -111,6 +152,21 @@
         <strong class="text-ink">{{ toDelete.name || toDelete.username }}</strong>
         <template v-if="toDelete.name"> (usuário {{ toDelete.username }})</template>
         perde o acesso ao app imediatamente. Esta ação não pode ser desfeita.
+      </p>
+    </AdminConfirmDialog>
+
+    <AdminConfirmDialog
+      :open="toRelease !== null"
+      title="Desvincular cliente?"
+      confirm-label="Desvincular"
+      :pending="releasing"
+      :error="releaseError"
+      @confirm="confirmRelease"
+      @cancel="toRelease = null"
+    >
+      <p v-if="toRelease">
+        <strong class="text-ink">{{ toRelease.name || toRelease.username }}</strong>
+        sai da sua lista e volta ao visual padrão do app. O acesso dele continua normal.
       </p>
     </AdminConfirmDialog>
 
@@ -229,6 +285,75 @@ async function syncClient(client: ClientAccount): Promise<void> {
     actionError.value = toApiError(err).message;
   } finally {
     syncing.value.delete(client.id);
+  }
+}
+
+// ── Vincular com o login do cliente. A senha não fica na tela depois de usada.
+const claim = reactive({ username: '', password: '' });
+const claiming = ref(false);
+const claimError = ref('');
+
+async function claimClient(): Promise<void> {
+  claiming.value = true;
+  claimError.value = '';
+  notice.value = '';
+  try {
+    const client = await getRepositories().admin.claimClient({ username: claim.username, password: claim.password });
+    notice.value = `${client.name || client.username} agora é seu cliente.`;
+    claim.username = '';
+    await clients.refresh(true);
+  } catch (err) {
+    claimError.value = toApiError(err).message;
+  } finally {
+    claim.password = '';
+    claiming.value = false;
+  }
+}
+
+// ── Admin: escolher ou trocar o revendedor.
+const moving = ref(new Set<string>());
+
+async function moveClient(client: ClientAccount, value: string): Promise<void> {
+  moving.value.add(client.id);
+  actionError.value = '';
+  notice.value = '';
+  try {
+    await getRepositories().admin.setClientReseller(client.id, value || null);
+    notice.value = `Revendedor de ${client.name || client.username} atualizado.`;
+  } catch (err) {
+    actionError.value = toApiError(err).message;
+  } finally {
+    moving.value.delete(client.id);
+    // Também desfaz a escolha no <select> quando a API recusa.
+    await clients.refresh(true);
+  }
+}
+
+// ── Revendedor: desvincular um cliente próprio.
+const toRelease = ref<ClientAccount | null>(null);
+const releasing = ref(false);
+const releaseError = ref('');
+
+function askRelease(client: ClientAccount): void {
+  releaseError.value = '';
+  toRelease.value = client;
+}
+
+async function confirmRelease(): Promise<void> {
+  const client = toRelease.value;
+  if (!client) return;
+  releasing.value = true;
+  releaseError.value = '';
+  try {
+    await getRepositories().admin.setClientReseller(client.id, null);
+    toRelease.value = null;
+    notice.value = `${client.name || client.username} foi desvinculado.`;
+    if (clients.items.value.length === 1 && page.value > 1) setFilter('page', String(page.value - 1));
+    else await clients.refresh(true);
+  } catch (err) {
+    releaseError.value = toApiError(err).message;
+  } finally {
+    releasing.value = false;
   }
 }
 

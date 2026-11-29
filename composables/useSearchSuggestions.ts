@@ -13,7 +13,6 @@ import type { Suggestion } from '~/types';
  */
 export function useSearchSuggestions(query: MaybeRefOrGetter<string>) {
   const repository = getRepositories().media;
-  const adultUnlocked = useState<boolean>('adult.unlocked', () => false);
 
   const suggestions = ref<Suggestion[]>([]);
   const isPending = ref(false);
@@ -38,7 +37,7 @@ export function useSearchSuggestions(query: MaybeRefOrGetter<string>) {
       const items = await repository.suggest(normalized, { signal: local.signal });
       if (local.signal.aborted) return;
       suggestions.value = items
-        .filter((item) => adultUnlocked.value || !isAdultText(item.value))
+        .filter((item) => !isAdultText(item.value))
         .slice(0, SUGGEST_LIMIT);
     } catch {
       if (!local.signal.aborted) suggestions.value = [];

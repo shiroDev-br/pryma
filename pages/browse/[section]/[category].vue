@@ -96,19 +96,28 @@ import { ALL_CATEGORY_SLUG } from '~/utils/categorySections';
 import type { MediaSort } from '~/types';
 import TVLiveSplitView from '~/components/browse/TVLiveSplitView.vue';
 
+// Link direto, recarga ou volta com a trava fechada: nada de adulto chega a carregar.
+definePageMeta({
+  middleware: (to) => {
+    if (isAdultCategory(String(to.params.category)) && !useAdultUnlocked().value) {
+      return navigateTo(`/browse/${to.params.section}`, { replace: true });
+    }
+  },
+});
+
 const { onGridKeydown } = useGridNav();
 
 const { section, sectionDef } = useBrowseSection();
 const route = useRoute();
 const categorySlug = String(route.params.category);
 
-// Categoria adulta fora do desbloqueio — responde como inexistente.
 const adultUnlocked = useAdultUnlocked();
-if (isAdultCategory(categorySlug) && !adultUnlocked.value) {
-  throw createError({ statusCode: 404, statusMessage: 'Categoria não encontrada', fatal: true });
-}
+// Trava fechada com a tela aberta (app foi para o segundo plano).
+watch(adultUnlocked, (unlocked) => {
+  if (!unlocked && isAdultCategory(categorySlug)) void navigateTo(`/browse/${section}`, { replace: true });
+});
 
-const { categories, sectionCategories } = useSectionCategories(section);
+const { categories, regularCount } = useSectionCategories(section);
 
 /** Ordenação da listagem — o servidor aceita os seis valores de `MediaSort`. */
 const sort = ref<MediaSort>(DEFAULT_SORT);
@@ -128,11 +137,15 @@ const isSeriesSection = computed(() => sectionDef.type === 'series');
 /** "Todos": a seção inteira, sem filtro de categoria. */
 const isAll = categorySlug === ALL_CATEGORY_SLUG;
 
+// Modo desempenho: metade dos pôsteres por vez (menos imagem para decodificar; o resto vem rolando).
+const { isPerformance } = useAppMode();
+const pageSize = isPerformance.value ? Math.round(DEFAULT_PAGE_SIZE / 2) : DEFAULT_PAGE_SIZE;
+
 const mediaParams = computed(() => ({
   category: isAll ? undefined : categorySlug,
   type: sectionDef.type,
   sort: sort.value,
-  limit: DEFAULT_PAGE_SIZE,
+  limit: pageSize,
 }));
 
 const mediaList = useMediaList(mediaParams);
@@ -148,11 +161,9 @@ const heading = computed(() => {
   return category.value?.name ?? categorySlug;
 });
 
-/** "Todos" lista sem filtro de categoria — o adulto sai aqui até o desbloqueio. */
+/** "Todos" lista sem filtro de categoria: o adulto nunca entra. */
 const visibleItems = computed(() =>
-  isAll && !adultUnlocked.value
-    ? mediaList.items.value.filter((item) => !isAdultItem(item))
-    : mediaList.items.value,
+  isAll ? mediaList.items.value.filter((item) => !isAdultItem(item)) : mediaList.items.value,
 );
 
 /** Só acusa "não encontrada" quando as categorias carregaram e o slug não existe nelas. */
@@ -167,11 +178,10 @@ const categoryMissing = computed(
 );
 
 const resultLabel = computed(() => {
-  // "Todos": soma das categorias visíveis (o total da API conta o adulto).
-  const allTotal = sectionCategories.value.reduce((sum, item) => sum + item.itemCount, 0);
-  const total = isAll && allTotal > 0 ? allTotal : mediaList.total.value;
+  // "Todos": soma das categorias sem a adulta (lista M3U: o total da API conta com ela).
+  const total = isAll && regularCount.value > 0 ? regularCount.value : mediaList.total.value;
   // Catálogo Xtream lista uma entrada por série; a lista legada, episódios.
-  const typed = isAll ? sectionCategories.value.some((item) => item.type) : category.value?.type;
+  const typed = isAll ? categories.categories.value.some((item) => item.type) : category.value?.type;
   const seriesNoun = typed ? ['série', 'séries'] : ['episódio', 'episódios'];
   const noun = isSeriesSection.value
     ? total === 1

@@ -17,10 +17,20 @@ const VIDEOS: YoutubeVideo[] = [
   durationSec: 600,
   viewCount: 1000,
   publishedAt: '2026-10-01T12:00:00Z',
+  isLive: false,
 }));
 
 export const mockYoutubeRepository: YoutubeRepository = {
+  async live() {
+    await simulateLatency();
+    const items = VIDEOS.slice(0, 2).map((video) => ({ ...video, durationSec: null, isLive: true }));
+    return { items, nextCursor: null, total: items.length };
+  },
   async trending() {
+    await simulateLatency();
+    return { items: VIDEOS, nextCursor: null, total: VIDEOS.length };
+  },
+  async playlist() {
     await simulateLatency();
     return { items: VIDEOS, nextCursor: null, total: VIDEOS.length };
   },

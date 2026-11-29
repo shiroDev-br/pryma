@@ -36,7 +36,7 @@ await p.goto(base+'/about',{waitUntil:'networkidle'});check(errs.length===0,'fir
 {const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});await ctx.addInitScript(()=>{try{sessionStorage.setItem('iptv.introShown','1')}catch{}});const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(String(e)));
 await login(p);
 await p.screenshot({path:out+'/phone-home.png',fullPage:true});
-const tiles=await p.$$('.home-tile');check(tiles.length===9,'celular: home em grade com 9 destinos');
+const tiles=await p.$$('.home-tile');check(tiles.length===12,'celular: home em grade com 12 destinos');
 const tv=await p.$('.home-tile[href="/browse/tv"]');await tv.tap();await p.waitForTimeout(2000);check(p.url().includes('/browse/tv'),'celular: toque abre TV ao vivo');
 const sw=await p.evaluate(()=>document.documentElement.scrollWidth);check(sw<=390,'celular: TV ao vivo sem estouro lateral ('+sw+')');
 await p.screenshot({path:out+'/phone-tv-empty.png'});

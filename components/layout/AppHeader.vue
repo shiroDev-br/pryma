@@ -1,7 +1,7 @@
 <template>
   <header
     data-spatial-chrome
-    class="app-header fixed inset-x-0 top-0 z-40 border-b border-white/[0.12] bg-[rgba(2,8,23,0.55)]"
+    class="app-header fixed inset-x-0 top-0 z-40 border-b border-white/[0.12] bg-[rgba(var(--color-bg-rgb),0.55)]"
   >
     <!-- Sem flex gap: WebView antiga (<84) não o resolve e os itens do
          header ficam encostados. Espaçamento via margem nos filhos. -->
@@ -73,19 +73,7 @@
         </div>
 
         <div class="flex items-center">
-          <!-- Notificações — ainda sem fonte de dados; o botão já ocupa o lugar da referência. -->
-          <button
-            type="button"
-            class="header-btn mr-1.5 sm:mr-2.5"
-            aria-label="Notificações"
-            title="Notificações"
-          >
-            <Icon
-              name="material-symbols:notifications-outline-rounded"
-              class="h-5 w-5"
-              aria-hidden="true"
-            />
-          </button>
+          <NotificationsMenu />
 
           <!-- Menu do usuário — plano de fundo e atalhos de conta. -->
           <div class="relative">
@@ -113,7 +101,7 @@
               />
               <div
                 ref="menuRef"
-                class="absolute right-0 top-full mt-2 w-52 rounded-md border border-line bg-[#06142d]/95 p-1.5 shadow-stage backdrop-blur-md"
+                class="absolute right-0 top-full mt-2 w-52 rounded-md border border-line bg-surface/95 p-1.5 shadow-stage backdrop-blur-md"
                 @keydown="onMenuKeydown"
               >
                 <NuxtLink
@@ -123,6 +111,14 @@
                 >
                   <Icon name="material-symbols:wallpaper" class="mr-2.5 h-4 w-4" aria-hidden="true" />
                   Plano de fundo
+                </NuxtLink>
+                <NuxtLink
+                  to="/modo"
+                  class="header-menu-item"
+                  @click="menuOpen = false"
+                >
+                  <Icon name="material-symbols:speed-rounded" class="mr-2.5 h-4 w-4" aria-hidden="true" />
+                  Modo do app
                 </NuxtLink>
                 <NuxtLink
                   to="/team"
@@ -243,7 +239,7 @@ onMounted(() => {
 
 <style scoped>
 /* Botões circulares do header (busca, notificações, usuário). */
-.header-btn {
+:deep(.header-btn) {
   display: flex;
   height: 2.6rem;
   width: 2.6rem;
@@ -278,7 +274,7 @@ onMounted(() => {
   color: var(--color-text);
 }
 
-.header-btn:hover {
+:deep(.header-btn:hover) {
   border-color: var(--color-blue-dark);
   color: var(--color-blue-light);
 }

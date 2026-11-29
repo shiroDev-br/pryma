@@ -3,7 +3,7 @@ import { ENDPOINTS } from '~/constants';
 import { createApiError } from '~/utils/errors';
 import { clearTokens, getRefreshToken, saveTokens } from '~/utils/tokenStorage';
 import type { AuthRepository } from '~/repositories/contracts';
-import type { AuthResponse, LoginPayload, UpdateProfilePayload, User } from '~/types';
+import type { AuthResponse, DeviceServer, LoginPayload, UpdateProfilePayload, User } from '~/types';
 
 /**
  * Sessão via Bearer token em localStorage — contrato do backend (SPEC v1):
@@ -62,5 +62,8 @@ export function createHttpAuthRepository(client: HttpClient): AuthRepository {
 
     updateProfile: (payload: UpdateProfilePayload, options) =>
       client.patch<User>(ENDPOINTS.me, payload, options),
+
+    deviceServers: async (options) =>
+      (await client.get<{ items: DeviceServer[] }>(ENDPOINTS.deviceServers, undefined, options)).items,
   };
 }

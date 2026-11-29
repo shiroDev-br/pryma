@@ -72,7 +72,7 @@ escrito mobile-first (`sm:`, `lg:`…) nunca fazia efeito no celular.
   sempre ligadas, e a TV não muda. Em pé, voltam a ser por largura.
 - **Celular deitado:** piso de fonte de 12,5 px. `pointer: coarse` separa o celular de
   TV em modo compat, que tem a mesma altura mas usa D-pad.
-- **Home em pé:** grade com os 9 destinos (`HomeMenuGrid`) no lugar do carrossel.
+- **Home em pé:** grade com os 11 destinos (`HomeMenuGrid`) no lugar do carrossel.
 - **TV ao vivo em pé:** uma coluna com vídeo fixo no topo, dados do canal, grupos em
   faixa lateral e lista. A grade de programação fica oculta abaixo de 640 px, já que o
   programa atual aparece nos dados do canal.
@@ -172,7 +172,11 @@ App de IPTV em Nuxt 3, com três alvos a partir do mesmo código:
 | `/browse/filmes`, `/browse/series` | Trilho de categorias e destaques |
 | `/browse/[seção]/[categoria]` | Grade de títulos com rolagem infinita e ordenação |
 | `/browse/[seção]/favoritos`, `/recents` | Favoritos e continuar assistindo (locais) |
-| `/detalhes/[...slug]` | Detalhe do filme |
+| `/browse/[seção]/maquina-do-tempo` | Filmes ou séries por década (`?decada=1990`) |
+| `/sagas`, `/sagas/[id]` | Franquias de filmes, em ordem de lançamento |
+| `/jogos`, `/jogos/cobrinha`, `/jogos/pacman`, `/jogos/tetris`, `/jogos/freeway`, `/jogos/frostbite`, `/jogos/faixa-preta`, `/jogos/2048`, `/jogos/memoria` | Jogos para controle remoto e toque; as regras ficam em `utils/games/` |
+| `/admin/temas` | Painel: criar temas (admin) e ativar para os próprios clientes (staff) |
+| `/detalhes/[...slug]` | Detalhe do filme ou série, com seletor de versão |
 | `/series/[id]` | Temporadas e episódios |
 | `/medias/[...slug]` | Player (filme, episódio ou canal) |
 | `/search` | Busca com sugestões |

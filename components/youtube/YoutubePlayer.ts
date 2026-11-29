@@ -1,6 +1,8 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, type PropType } from 'vue';
 import { useYoutubePlayer } from '~/composables/useYoutubePlayer';
 import type { YoutubeEntry } from '~/constants/youtube';
+import YoutubeEpisodeList from './YoutubeEpisodeList.vue';
+import YoutubeTransport from './YoutubeTransport.vue';
 
 const ERROR_MESSAGES: Record<number, string> = {
   2: 'Parâmetro inválido.',
@@ -12,6 +14,8 @@ const ERROR_MESSAGES: Record<number, string> = {
 
 export default defineComponent({
   name: 'YoutubePlayer',
+
+  components: { YoutubeEpisodeList, YoutubeTransport },
 
   props: {
     entry: { type: Object as PropType<YoutubeEntry>, required: true },
@@ -29,6 +33,8 @@ export default defineComponent({
     const playerError = ref<string | null>(null);
     const videoTitle = ref('');
     const position = ref({ index: 0, total: 0 });
+    /** Vídeo tocando — marca o episódio na lista ao lado. */
+    const activeId = ref('');
     /** Playlist do YouTube ou vídeo do feed com fila — ambos têm anterior/próximo. */
     const isPlaylist = computed(() => props.entry.kind === 'playlist' || !!props.entry.queue?.length);
 
@@ -43,10 +49,12 @@ export default defineComponent({
     /** Título/posição só existem depois que o vídeo carrega — relê a cada troca de estado. */
     function syncMeta(): void {
       videoTitle.value = player.currentTitle();
+      activeId.value = player.currentVideoId();
       position.value = player.playlistPosition();
     }
 
     const player = useYoutubePlayer({
+      qualityControl: true,
       onReady: syncMeta,
       onStateChange: (state) => {
         isPlaying.value = state === 1;
@@ -154,6 +162,7 @@ export default defineComponent({
       playerError,
       videoTitle,
       position,
+      activeId,
       start,
       togglePlay,
       toggleFullscreen,

@@ -47,7 +47,7 @@
         class="mt-0.5 block truncate text-[0.86rem] transition-colors duration-fast"
         :class="selected ? 'text-blue-light' : 'text-ink-muted'"
       >
-        {{ media.categoryName ?? 'Ao vivo' }}
+        {{ channelGroupName(media.categoryName ?? 'Ao vivo') }}
       </span>
     </span>
 
@@ -70,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { channelInitials } from '~/utils/live';
+import { channelGroupName, channelInitials } from '~/utils/live';
 import { mediaHref } from '~/utils/media';
 import type { MediaSummary } from '~/types';
 
@@ -101,7 +101,7 @@ const initials = computed(() => channelInitials(props.media.title));
 /* Hover só fora do modo D-pad — senão a linha sob o ponteiro parado também
    acende enquanto as setas andam (dois canais "marcados"). */
 body:not(.dpad-mode) .live-row--idle:hover {
-  border-color: rgba(11, 92, 255, 0.6);
+  border-color: rgba(var(--color-blue-dark-rgb), 0.6);
   background-color: #08193d;
 }
 
@@ -130,7 +130,7 @@ body:not(.dpad-mode) .live-row--idle:hover .live-row__chevron {
   /* Sem "respirar": animar box-shadow em loop repinta a lista inteira em chip
      fraco (rolagem e D-pad travavam). Luz fixa — visual quase idêntico. */
   box-shadow:
-    0 0 26px rgba(22, 136, 255, 0.55),
-    0 0 70px rgba(11, 92, 255, 0.3);
+    0 0 26px rgba(var(--color-blue-rgb), 0.55),
+    0 0 70px rgba(var(--color-blue-dark-rgb), 0.3);
 }
 </style>

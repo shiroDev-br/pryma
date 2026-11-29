@@ -13,7 +13,7 @@
       class="rounded-full transition-[width,background-color] duration-normal"
       :class="
         index === activeIndex
-          ? 'h-1.5 w-6 bg-blue shadow-[0_0_10px_rgba(11,92,255,0.5)]'
+          ? 'h-1.5 w-6 bg-blue shadow-[0_0_10px_rgba(var(--color-blue-dark-rgb),0.5)]'
           : 'h-1.5 w-1.5 bg-ink-muted/30 hover:bg-blue-dark/70'
       "
       :aria-selected="index === activeIndex"

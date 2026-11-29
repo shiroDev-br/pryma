@@ -65,7 +65,7 @@
     <div class="flex shrink-0 items-center gap-1.5 self-center pr-0.5">
       <span
         v-if="selected"
-        class="hidden h-9 w-9 items-center justify-center rounded-full border border-[#4d9dff]/70 bg-[#0b3a9c]/60 text-ink shadow-[0_0_16px_rgba(22,136,255,0.45)] media-row__play transition-colors duration-fast sm:flex"
+        class="hidden h-9 w-9 items-center justify-center rounded-full border border-blue-light/70 bg-blue-dark/60 text-ink shadow-[0_0_16px_rgba(var(--color-blue-rgb),0.45)] media-row__play transition-colors duration-fast sm:flex"
         aria-hidden="true"
       >
         <Icon name="material-symbols:play-arrow-rounded" class="h-5 w-5" />
@@ -180,7 +180,7 @@ const metaLabel = computed(() => {
 
 /* Hover só fora do modo D-pad (mesmo motivo do `onPointerEnter`). */
 body:not(.dpad-mode) .media-row--idle:hover {
-  border-color: rgba(11, 92, 255, 0.6);
+  border-color: rgba(var(--color-blue-dark-rgb), 0.6);
   background-color: var(--color-surface);
 }
 
@@ -189,7 +189,7 @@ body:not(.dpad-mode) .media-row:hover .media-row__poster {
 }
 
 body:not(.dpad-mode) .media-row:hover .media-row__play {
-  background-color: rgba(11, 92, 255, 0.7);
+  background-color: rgba(var(--color-blue-dark-rgb), 0.7);
 }
 
 body:not(.dpad-mode) .media-row:hover .media-row__chevron {
@@ -209,7 +209,7 @@ body:not(.dpad-mode) .media-row:hover .media-row__chevron {
   inset: 0;
   border-radius: var(--radius-md);
   box-shadow:
-    0 0 26px rgba(22, 136, 255, 0.55),
-    0 0 70px rgba(11, 92, 255, 0.3);
+    0 0 26px rgba(var(--color-blue-rgb), 0.55),
+    0 0 70px rgba(var(--color-blue-dark-rgb), 0.3);
 }
 </style>

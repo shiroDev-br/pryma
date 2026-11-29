@@ -34,6 +34,15 @@
       </span>
 
       <span
+        v-if="ratingLabel"
+        class="absolute left-2 top-2 inline-flex items-center gap-0.5 rounded-sm bg-black/85 px-1.5 py-1 text-[0.7rem] font-semibold tabular-nums text-[#ffc94d]"
+        :aria-label="`Nota ${ratingLabel}`"
+      >
+        <Icon name="material-symbols:star-rounded" class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ ratingLabel }}
+      </span>
+
+      <span
         v-if="media.quality"
         class="absolute right-2 top-2 rounded-sm bg-black/85 px-2 py-1 text-[0.65rem] font-semibold tracking-wide text-blue"
       >
@@ -73,6 +82,10 @@ const props = defineProps<{
 }>();
 
 const imageFailed = ref(false);
+
+const ratingLabel = computed(() =>
+  props.media.rating ? props.media.rating.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : null,
+);
 
 const durationLabel = computed(() =>
   props.media.isLive ? null : formatDuration(props.media.durationSec),

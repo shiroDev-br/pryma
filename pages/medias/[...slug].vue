@@ -1,6 +1,7 @@
 <template>
   <div
-    class="absolute inset-0 overflow-hidden bg-black"
+    class="absolute inset-0 overflow-hidden"
+    :class="liveNative ? 'bg-transparent' : 'bg-black'"
     @pointermove.passive="pokeHud"
     @pointerdown.passive="onPointerDown"
   >
@@ -15,7 +16,11 @@
     </div>
 
     <template v-else>
-      <div class="stage absolute inset-0 bg-black" :class="{ 'stage--fill': fillScreen }">
+      <div
+        ref="stageEl"
+        class="stage absolute inset-0"
+        :class="{ 'stage--fill': fillScreen, 'stage--native': liveNative, 'bg-black': !liveNative }"
+      >
         <!-- Sem crossorigin: o CDN do stream não envia CORS e bloquearia o vídeo. -->
         <video
           ref="videoEl"
@@ -24,9 +29,15 @@
           class="h-full w-full"
           @click="onVideoClick"
           @loadedmetadata="onLoadedMetadata"
-          @loadeddata="markContentReady"
-          @playing="markContentReady"
+          @ended="onEnded"
+          @error="onVideoError"
+          @loadeddata="onFirstData"
+          @playing="onPlaying"
+          @timeupdate="onTimeUpdate"
+          @seeking="onSeeking"
         />
+        <!-- Último quadro enquanto a conexão está solta (pausa longa) ou religando. -->
+        <canvas v-show="recovery.frameVisible.value" ref="frameCanvas" class="pointer-events-none" aria-hidden="true" />
       </div>
 
       <!-- Abrindo o conteúdo (sessão + primeiro quadro): tela da marca por cima de
@@ -54,7 +65,7 @@
       </div>
 
       <div
-        v-if="playerStore.isBuffering && !openingContent && !liveFailover.exhausted.value"
+        v-if="(playerStore.isBuffering || recovery.recovering.value) && !openingContent && !liveFailover.exhausted.value"
         class="pointer-events-none absolute inset-0 z-20 grid place-items-center"
       >
         <span class="h-10 w-10 animate-spin rounded-full border-2 border-white/25 border-t-blue" />
@@ -98,27 +109,37 @@
 
       <Transition name="fade">
         <PlayerPauseOverlay
-          v-if="showInfo && !isLive"
+          v-if="showInfo && !isLive && !pip.active.value"
           :media="media"
           :primary-label="primaryLabel"
           :is-favorite="isFavorite"
           :next-episode="nextEpisode"
-          @play="controls.play()"
+          :still-watching="stillWatching"
+          @play="playOrResume"
           @toggle-list="toggleList"
           @open-next="openNext"
         />
       </Transition>
 
+      <!-- 3 min antes do fim: aviso do próximo episódio (passa sozinho quando este acabar). -->
+      <PlayerUpNext
+        v-if="upNextVisible && nextEpisode && isPlaying && !isLive && !pip.active.value"
+        :episode="nextEpisode"
+        @play="openNext"
+        @cancel="onCancelUpNext"
+      />
+
       <Transition name="fade">
         <PlayerHud
-          v-if="hudVisible"
+          v-if="hudVisible && !pip.active.value"
           :playing="isPlaying"
           :current-time="skip.displayTime.value"
-          :duration="duration"
+          :duration="shownDuration"
           :buffered-ratio="bufferedRatio"
           :volume="playerStore.volume"
           :muted="playerStore.isMuted"
           :is-fullscreen="fillScreen"
+          :pip-supported="pip.supported.value"
           :speed="speed"
           :has-captions="hasCaptions"
           :captions-on="captionsOn"
@@ -128,14 +149,15 @@
           :title="media.title"
           :subtitle="episodeLabel"
           @back="goBack"
-          @toggle-play="controls.toggle()"
+          @toggle-play="resumeOrToggle"
           @skip="skipBy($event)"
-          @seek-ratio="controls.seekToRatio($event)"
+          @seek-ratio="seekToRatio($event)"
           @set-volume="controls.setVolume($event)"
           @toggle-mute="controls.toggleMute()"
           @set-speed="setSpeed($event)"
           @toggle-captions="toggleCaptions"
           @toggle-fullscreen="toggleFill"
+          @toggle-pip="pip.enter()"
           @select-quality="openQualityVariant"
         />
       </Transition>
@@ -148,6 +170,8 @@ import { loadWatchPosition } from '~/utils/watchProgress';
 import { BLANK_POSTER, SKIP_SECONDS } from '~/constants';
 import { directionOf, isEditableTarget, isOkKey, mediaKeyOf } from '~/utils/remoteKeys';
 import { releaseVideo } from '~/utils/video';
+import { useNativeLive } from '~/utils/nativeVideo';
+import type { LiveSource } from '~/composables/useLiveFailover';
 
 const route = useRoute();
 const router = useRouter();
@@ -199,7 +223,7 @@ const streamError = ref<string | null>(null);
 const { attachStream: engineAttach, destroyStreams, isAttached } = useStreamEngine({
   onFatal: (message) => {
     // Ao vivo: o motor desistir é só mais um travamento — o failover troca de fonte.
-    if (isLive.value) liveFailover.fail();
+    if (isLive.value) liveFailover.fail(message);
     else streamError.value = message;
   },
 });
@@ -224,14 +248,82 @@ const {
   openQualityVariant,
 } = useLiveQualityVariants(() => media.value);
 
+/* ---------- Preencher a tela ---------- */
+
+const { fillScreen, toggleFill } = usePlayerFill();
+
+/* ---------- Ao vivo no player nativo do APK (ExoPlayer, atrás da página) ---------- */
+
+const stageEl = ref<HTMLElement | null>(null);
+/** A fonte atual está no player nativo: a tela fica vazada onde está o vídeo. */
+const liveNative = ref(false);
+/** O nativo esgotou as fontes: a 2ª volta usa o WebView. */
+let liveWebFallback = false;
+
+const exo = useNativeVideo({
+  surface: stageEl,
+  fit: () => (fillScreen.value ? 'fill' : 'contain'),
+  onError: (error) => {
+    if (liveNative.value) liveFailover.fail(`exo: ${error.code}${error.message ? ` ${error.message.slice(0, 60)}` : ''}`);
+  },
+  onFirstFrame: () => {
+    playingStarted = true;
+    markContentReady();
+  },
+});
+
+// O HUD e o spinner leem o store, que o `<video>` vazio não atualiza.
+watch(
+  () => [exo.state.playing, exo.state.buffering] as const,
+  ([playing, buffering]) => {
+    if (!liveNative.value) return;
+    playerStore.setPlaying(playing);
+    playerStore.setBuffering(buffering && exo.state.firstFrame);
+  },
+);
+// Mudo e volume do HUD mexem no `<video>` vazio (que guarda a escolha): o nativo segue.
+watch(
+  () => playerStore.isMuted || playerStore.volume === 0,
+  (muted) => {
+    if (liveNative.value) exo.setMuted(muted);
+  },
+);
+
+function attachLive(source: LiveSource): Promise<void> | undefined {
+  if (useNativeLive() && !liveWebFallback) {
+    liveNative.value = true;
+    streamError.value = null;
+    return exo.open(source.url, playerStore.isMuted || playerStore.volume === 0);
+  }
+  return videoEl.value ? attachStream(videoEl.value, source.url, source.protocol) : undefined;
+}
+
+function detachLive(): void {
+  if (liveNative.value) {
+    exo.stop();
+    liveNative.value = false;
+    playerStore.setPlaying(false);
+    playerStore.setBuffering(false);
+  }
+  destroyStreams();
+}
+
 const liveFailover = useLiveFailover({
   videoEl,
   media: () => (isLive.value ? media.value : null),
   alternatives: groupItems,
-  attach: (source) => (videoEl.value ? attachStream(videoEl.value, source.url, source.protocol) : undefined),
-  detach: destroyStreams,
+  attach: (source) => attachLive(source)?.catch((error: unknown) => liveFailover.fail(`motor: ${String(error)}`)),
+  detach: detachLive,
+  probe: () => (liveNative.value ? exo.probe() : null),
   // Qualidade escolhida no botão (?pick=1) vale mais que a fonte lembrada.
   useRemembered: () => route.query.pick !== '1',
+});
+
+// Nenhuma fonte abriu no nativo: tenta todas de novo no WebView antes de "Canal fora do ar".
+watch(liveFailover.exhausted, (value) => {
+  if (!value || liveWebFallback || !useNativeLive()) return;
+  liveWebFallback = true;
+  liveFailover.retry();
 });
 
 /** HUD marca a versão que está tocando de fato (o failover pode ter trocado). */
@@ -247,12 +339,85 @@ const showInfo = computed(
   () => !isPlaying.value && !playbackError.value && playbackStatus.value !== 'pending',
 );
 
-/** O <video> já tem imagem (ou já pode tocar — autoplay bloqueado mostra o card de pausa). */
+/**
+ * O vídeo já está andando no ponto certo (ou parado de vez: autoplay bloqueado
+ * mostra o card de pausa). Até lá fica a tela da marca.
+ *
+ * Não basta o 1º quadro (`loadeddata`) nem o `playing`: na TV os dois chegam antes
+ * de o pulo para o ponto salvo e o buffer terminarem, e a marca saía para uma tela
+ * preta com spinner. Agora sai quando o tempo anda sem `seeking`.
+ */
 const contentReady = ref(false);
 
+/** Tocando (`playing` já veio) e o tempo de onde conta o avanço (zera a cada pulo). */
+let playingStarted = false;
+let baseline: number | null = null;
+let openingTimer: number | undefined;
+
+function clearOpeningTimer(): void {
+  if (openingTimer !== undefined) window.clearTimeout(openingTimer);
+  openingTimer = undefined;
+}
+
 function markContentReady(): void {
+  clearOpeningTimer();
+  applyResume();
   contentReady.value = true;
 }
+
+function resetOpening(): void {
+  clearOpeningTimer();
+  playingStarted = false;
+  baseline = null;
+  contentReady.value = false;
+}
+
+function onFirstData(): void {
+  applyResume();
+  if (contentReady.value || playingStarted) return;
+  // Autoplay bloqueado: nunca vai andar — mostra o card de pausa.
+  clearOpeningTimer();
+  openingTimer = window.setTimeout(() => {
+    const video = videoEl.value;
+    if (video && video.paused && !video.seeking) markContentReady();
+  }, 1500);
+}
+
+function onPlaying(): void {
+  stillWatching.value = false;
+  if (contentReady.value) return;
+  // Abriu sozinho depois de episódios sem ninguém mexer: para aqui ("Ainda está assistindo?").
+  const current = media.value;
+  if (current && takeHold(current.id)) {
+    controls.pause();
+    stillWatching.value = true;
+    markContentReady();
+    return;
+  }
+  playingStarted = true;
+  // Rede ruim: 8 s tocando sem andar e quem cuida é a religada (useVodRecovery).
+  clearOpeningTimer();
+  openingTimer = window.setTimeout(markContentReady, 8000);
+}
+
+/** Pulo (ponto salvo): o avanço conta de novo a partir do ponto novo. */
+function onSeeking(): void {
+  baseline = null;
+  if (contentReady.value || !playingStarted) return;
+  clearOpeningTimer();
+  openingTimer = window.setTimeout(markContentReady, 8000);
+}
+
+function onTimeUpdate(): void {
+  const video = videoEl.value;
+  if (!video || contentReady.value || !playingStarted) return;
+  applyResume();
+  if (video.seeking || video.paused || video.readyState < 3) return;
+  if (baseline == null) baseline = video.currentTime;
+  else if (video.currentTime - baseline >= 0.25) markContentReady();
+}
+
+onBeforeUnmount(clearOpeningTimer);
 
 const openingContent = computed(
   () =>
@@ -282,7 +447,19 @@ const primaryLabel = computed(() =>
 
 /* ---------- ±10s acumulado ---------- */
 
-const skip = useSkipBurst({ currentTime, duration, seek: controls.seek });
+/**
+ * Pausa longa e religada esvaziam o `<video>` (tempo 0, sem duração): a barra segue no
+ * ponto guardado e com a duração conhecida, senão parecia que o player perdeu o minuto.
+ */
+const heldTime = ref<number | null>(null);
+const knownDuration = ref(0);
+watch(duration, (value) => {
+  if (value > 0) knownDuration.value = value;
+});
+const shownTime = computed(() => heldTime.value ?? currentTime.value);
+const shownDuration = computed(() => duration.value || knownDuration.value);
+
+const skip = useSkipBurst({ currentTime: shownTime, duration: shownDuration, seek: (seconds) => seekTo(seconds) });
 
 function skipBy(delta: number): void {
   if (!isLive.value) skip.skipBy(delta);
@@ -302,6 +479,12 @@ async function reloadPlayback(): Promise<void> {
   if (!current) return;
   if (isLive.value) {
     liveFailover.retry();
+    return;
+  }
+  // Caiu no meio: volta no ponto onde estava, não do começo.
+  if (contentReady.value) {
+    streamError.value = null;
+    recovery.retryNow();
     return;
   }
   // Sessão nova: a guardada pode ser a própria que falhou (URL vencida).
@@ -338,13 +521,21 @@ function toggleCaptions(): void {
 }
 
 function onLoadedMetadata(): void {
-  const video = videoEl.value;
   checkCaptions();
+  applyResume();
+}
 
+/**
+ * Leva o vídeo ao ponto salvo. Tenta no `loadedmetadata` e de novo no 1º quadro:
+ * em arquivo cuja duração só chega depois, o metadata vinha sem ela e o vídeo
+ * começava do zero (e gravava esse zero por cima do ponto salvo).
+ */
+function applyResume(): void {
+  const video = videoEl.value;
   if (!video || resumeApplied || resumeTarget.value == null) return;
-  if (!video.duration || video.currentTime >= 1) return;
-
+  if (!video.duration) return;
   resumeApplied = true;
+  if (Math.abs(video.currentTime - resumeTarget.value) < 1) return;
   video.currentTime = resumeTarget.value;
 }
 
@@ -358,7 +549,9 @@ watch(
     const value = media.value;
     if (!id || !value) return;
 
-    contentReady.value = false;
+    resetOpening();
+    knownDuration.value = 0;
+    liveWebFallback = false;
     resumeTarget.value = value.isLive ? null : loadWatchPosition(value.id, value.durationSec);
     resumeApplied = false;
     hasCaptions.value = false;
@@ -391,6 +584,80 @@ watch(
   { flush: 'post' },
 );
 
+/* ---------- Pausa longa e quedas (filme/série) ---------- */
+
+/** Sessão nova (a URL com token pode ter vencido) e o mesmo ponto do vídeo. */
+async function reattachAt(position: number): Promise<boolean> {
+  const current = media.value;
+  if (!current) return false;
+  const session = await playback.load(current.id, { fresh: true });
+  if (!session || !videoEl.value || media.value?.id !== current.id) return false;
+  streamError.value = null;
+  resumeTarget.value = position > 1 ? position : null;
+  resumeApplied = false;
+  await attachStream(videoEl.value, session.url, session.protocol);
+  return true;
+}
+
+const recovery = useVodRecovery({
+  videoEl,
+  enabled: () => !isLive.value && contentReady.value,
+  reattach: reattachAt,
+  release: () => {
+    destroyStreams();
+    releaseVideo(videoEl.value);
+  },
+  onGiveUp: (message) => {
+    streamError.value = message;
+  },
+  report: reportVod,
+});
+const { frameCanvas } = recovery;
+watch(recovery.heldTime, (value) => (heldTime.value = value), { flush: 'sync' });
+
+/** Diagnóstico do player no log da API: `docker logs api-pryma-api | grep vod=`. */
+const diagBase = String(useRuntimeConfig().public.apiBaseUrl || '').replace(/\/+$/, '');
+function reportVod(fields: Record<string, string>): void {
+  const params = new URLSearchParams({ ...fields, m: mediaId, ua: navigator.userAgent.slice(0, 120) });
+  void fetch(`${diagBase}/api/v1/health?${params}`, { mode: 'no-cors', keepalive: true }).catch(() => undefined);
+}
+
+/** Filme/episódio que nem abriu: uma nova tentativa com sessão nova. */
+let startRetried = false;
+
+/**
+ * Antes do 1º quadro: o provedor costuma aceitar uma conexão por conta e ainda contar
+ * a anterior por uns segundos — a 1ª abertura logo depois de outro vídeo pode ser
+ * recusada. Depois de aberto, quem cuida é `useVodRecovery`.
+ */
+function onVideoError(): void {
+  const video = videoEl.value;
+  if (!video?.error || isLive.value) return;
+  if (contentReady.value) {
+    recovery.onError();
+    return;
+  }
+  // Falhou de novo com sessão nova: mostra o erro (senão a marca ficava para sempre).
+  if (startRetried) {
+    streamError.value = 'Não foi possível abrir este vídeo.';
+    return;
+  }
+  startRetried = true;
+  window.setTimeout(() => void reattachAt(resumeTarget.value ?? 0), 2500);
+}
+
+/** Com a conexão solta (pausa longa) a busca só move o ponto onde o play religa. */
+function seekTo(seconds: number): void {
+  if (!recovery.seekParked(seconds)) controls.seek(seconds);
+  else playerStore.setProgress(seconds, shownDuration.value);
+}
+
+function seekToRatio(ratio: number): void {
+  const total = shownDuration.value;
+  if (recovery.parked.value && total) seekTo(Math.min(Math.max(ratio, 0), 1) * total);
+  else controls.seekToRatio(ratio);
+}
+
 /* ---------- Progresso local ---------- */
 
 useProgressPersistence({
@@ -399,6 +666,10 @@ useProgressPersistence({
   videoEl,
   currentTime: () => currentTime.value,
   isPlaying: () => isPlaying.value,
+  // Religando, o <video> passa por 0 antes de voltar ao ponto: não grava isso.
+  // Antes de chegar ao ponto salvo, o tempo do <video> é o começo: gravar apagaria o ponto.
+  skip: () =>
+    recovery.recovering.value || recovery.parked.value || (resumeTarget.value != null && !resumeApplied),
 });
 
 /* ---------- Velocidade ---------- */
@@ -410,9 +681,11 @@ function setSpeed(rate: number): void {
   controls.setSpeed(rate);
 }
 
-/* ---------- Preencher a tela ---------- */
 
-const { fillScreen, toggleFill } = usePlayerFill();
+/* ---------- Picture-in-picture (celular) ---------- */
+
+// Tocando: o Home do celular leva o vídeo para a janela flutuante.
+const pip = usePictureInPicture({ videoEl, autoEnter: () => isPlaying.value });
 
 /* ---------- Navegação ---------- */
 
@@ -438,7 +711,24 @@ const isFavorite = computed(() => preferences.isFavorite(mediaId));
 
 /* ---------- Próximo episódio (séries) ---------- */
 
-const { nextEpisode, openNext } = useNextEpisode(() => media.value);
+/** Pausado pela pausa automática de episódios: o card de pausa explica o motivo. */
+const stillWatching = ref(false);
+
+const { nextEpisode, openNext, upNextVisible, cancelUpNext, onEnded, takeHold } = useNextEpisode(() => media.value, {
+  currentTime: () => currentTime.value,
+  duration: () => duration.value,
+  beforeLeave: () => {
+    recovery.stop();
+    destroyStreams();
+    releaseVideo(videoEl.value);
+  },
+});
+
+/** Cancelou o card: devolve o foco ao vídeo (←/→ voltam a avançar/voltar 10 s). */
+function onCancelUpNext(): void {
+  cancelUpNext();
+  (document.activeElement as HTMLElement | null)?.blur();
+}
 
 /* ---------- Teclado global ---------- */
 
@@ -495,7 +785,17 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** Ao vivo não pausa — só retoma uma transmissão parada. */
 function resumeOrToggle(): void {
+  if (recovery.resumeParked()) return;
+  if (liveNative.value) {
+    if (!isPlaying.value) exo.setPaused(false);
+    return;
+  }
   if (!isLive.value || !isPlaying.value) controls.toggle();
+}
+
+/** Card de pausa: com a conexão solta (pausa longa), religa no ponto guardado. */
+function playOrResume(): void {
+  if (!recovery.resumeParked()) controls.play();
 }
 
 let lastPointerType = '';
@@ -516,6 +816,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown);
+  exo.stop();
   destroyStreams();
   // Solta o decoder antes da tela seguinte pintar: em TV box fraca o decoder
   // preso ao <video> recém-desmontado deixava a home sem memória de vídeo
@@ -525,7 +826,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.stage video {
+.stage video,
+.stage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -534,8 +836,14 @@ onBeforeUnmount(() => {
   background: #000;
 }
 
-.stage--fill video {
+.stage--fill video,
+.stage--fill canvas {
   object-fit: fill;
+}
+
+/* Player nativo: o vídeo está atrás da página; o <video> vazio não pode tapar. */
+.stage--native video {
+  background: transparent;
 }
 
 .fade-enter-active,

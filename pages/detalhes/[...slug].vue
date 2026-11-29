@@ -76,12 +76,28 @@
         </p>
         <p v-else class="text-[0.95rem] text-ink-muted">Sinopse não disponível.</p>
 
+        <!-- Versões do mesmo título (dublado, legendado, 4K): Assistir abre a escolhida. -->
+        <div v-if="versions.length" class="flex flex-wrap items-center gap-2" role="group" aria-label="Versão">
+          <span class="mr-1 text-[0.85rem] text-ink-muted">Versão</span>
+          <button
+            v-for="version in versions"
+            :key="version.id"
+            type="button"
+            class="version-btn inline-flex h-9 items-center rounded-full border px-4 text-[0.8rem] font-medium text-ink transition-colors duration-fast focus:outline-none focus-visible:shadow-focus"
+            :class="{ 'version-btn--active': version.id === selectedVersionId }"
+            :aria-pressed="version.id === selectedVersionId"
+            @click="selectedVersionId = version.id"
+          >
+            {{ version.label }}
+          </button>
+        </div>
+
         <!-- Ações -->
         <div class="flex flex-wrap gap-3 pt-1">
           <button
             ref="primaryEl"
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-full bg-blue-dark px-7 text-[0.95rem] font-semibold text-ink shadow-[0_0_18px_rgba(22,136,255,0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus"
+            class="inline-flex h-12 items-center gap-2 rounded-full bg-blue-dark px-7 text-[0.95rem] font-semibold text-ink shadow-[0_0_18px_rgba(var(--color-blue-rgb),0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus"
             @click="watchNow"
           >
             <Icon
@@ -223,9 +239,14 @@ const backdrop = computed(() => media.value?.backdropUrl || media.value?.thumbna
 
 /* ── Ações ─────────────────────────────────────────────────────────────── */
 
+const versions = computed(() => media.value?.versions ?? []);
+const selectedVersionId = ref(mediaId);
+
 function watchNow(): void {
   const value = media.value;
-  if (value) void navigateTo(mediaHref(value));
+  if (!value) return;
+  const version = versions.value.find((item) => item.id === selectedVersionId.value);
+  void navigateTo(mediaHref(version ? { slug: version.slug, seriesId: version.seriesId, type: value.type } : value));
 }
 
 const preferences = usePreferencesStore();
@@ -320,8 +341,8 @@ watch(primaryEl, (element) => {
 
 .detail-scrim {
   background:
-    linear-gradient(90deg, rgba(2, 8, 23, 0.97) 0%, rgba(2, 8, 23, 0.85) 45%, rgba(2, 8, 23, 0.45) 100%),
-    linear-gradient(0deg, rgba(2, 8, 23, 0.95) 0%, transparent 45%);
+    linear-gradient(90deg, rgba(var(--color-bg-rgb), 0.97) 0%, rgba(var(--color-bg-rgb), 0.85) 45%, rgba(var(--color-bg-rgb), 0.45) 100%),
+    linear-gradient(0deg, rgba(var(--color-bg-rgb), 0.95) 0%, transparent 45%);
 }
 
 .synopsis {
@@ -332,12 +353,22 @@ watch(primaryEl, (element) => {
 }
 
 .action-btn {
-  border-color: rgba(124, 154, 255, 0.3);
-  background: rgba(8, 22, 52, 0.75);
+  border-color: rgba(var(--color-blue-light-rgb), 0.3);
+  background: rgba(var(--color-surface-rgb), 0.75);
 }
 
 .action-btn:hover {
-  border-color: rgba(77, 157, 255, 0.6);
+  border-color: rgba(var(--color-blue-light-rgb), 0.6);
+}
+
+.version-btn {
+  border-color: rgba(var(--color-blue-light-rgb), 0.3);
+  background: rgba(var(--color-surface-rgb), 0.75);
+}
+
+.version-btn--active {
+  border-color: var(--color-blue-light);
+  background: var(--color-blue-dark);
 }
 
 /* O YT.Player troca o nó por um iframe — ele precisa ocupar a tela toda. */

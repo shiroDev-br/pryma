@@ -10,6 +10,10 @@ const config: CapacitorConfig = {
     androidScheme: 'http',
   },
   android: {
+    // Pedidos aos plugins pelo addJavascriptInterface (thread própria). O padrão
+    // (WebMessageListener) entrega na thread principal, que logo depois do OK está
+    // ocupada desenhando: o open do player nativo esperava 0,3–0,6 s na TV (`bi` − `bq`).
+    useLegacyBridge: true,
     // Ícones adaptativos (mobile) - o Capacitor gera a partir do `assets/icon.png`
     // Banner para Android TV (320x180) - usado no launcher da TV
     // O banner deve estar em `assets/icon.png` e será redimensionado

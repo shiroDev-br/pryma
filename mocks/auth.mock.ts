@@ -55,6 +55,9 @@ function requireSession(): User {
 }
 
 export const mockAuthRepository: AuthRepository = {
+  // O mock não tem servidores no modo aparelho.
+  deviceServers: async () => [],
+
   async login(payload) {
     await simulateLatency();
 

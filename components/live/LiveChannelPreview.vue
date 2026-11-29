@@ -6,10 +6,11 @@
            sem recarregar o stream). Vive em `?full=1`: o Voltar do controle fecha.
            <div role="button"> e não <button>: em tela cheia ele contém os botões do HUD. -->
       <div
+        ref="surfaceEl"
         role="button"
         tabindex="0"
         class="pv-card pv-thumb group relative block aspect-video min-h-[6rem] w-full shrink overflow-hidden text-left focus:outline-none focus-visible:shadow-focus"
-        :class="{ 'pv-thumb--full': expanded, 'pv-thumb--fill': expanded && fillScreen }"
+        :class="{ 'pv-thumb--full': expanded, 'pv-thumb--fill': expanded && fillScreen, 'pv-thumb--native': liveNative, 'nv-solo': expanded && liveNative }"
         :aria-label="`Assistir ${media.title} em tela cheia`"
         data-nav="preview"
         @click="expand"
@@ -19,7 +20,7 @@
         <!-- v-show: os botões continuam no DOM quando o HUD some — o índice do foco sobrevive. -->
         <LiveFullscreenHud
           v-if="expanded"
-          v-show="hudVisible"
+          v-show="hudVisible && !pip.active.value"
           ref="fullHud"
           :media="media"
           :program-title="guide.current.value?.title ?? null"
@@ -27,16 +28,35 @@
           :active-variant-id="activeVariantId"
           :fill-screen="fillScreen"
           :favorite="favorite"
+          :pip-supported="pip.supported.value"
           @back="collapse"
           @pick-variant="pickVariant"
           @toggle-fill="toggleFill"
           @toggle-favorite="toggleFavorite"
+          @pip="pip.enter()"
         />
 
-        <!-- Carregamento enquanto não há vídeo -->
+        <!-- Prévia do canal. Sempre opaca e sem recorte arredondado, como no player:
+             no Fire Stick, o <video> que nascia com opacity 0 dentro de um cartão com
+             overflow + border-radius decodificava (1280x720, quadros contando) e a
+             tela ficava preta. Enquanto não toca, o carregamento abaixo o cobre. -->
+        <video
+          ref="videoEl"
+          :poster="BLANK_POSTER"
+          class="pointer-events-none absolute inset-0 h-full w-full"
+          playsinline
+          disablepictureinpicture
+          tabindex="-1"
+          aria-hidden="true"
+          @playing="onLivePlaying"
+          @timeupdate="onLiveTimeUpdate"
+          @error="onLiveError"
+        />
+
+        <!-- Carregamento enquanto não há vídeo (por cima dele, com fundo) -->
         <div
           v-if="!livePlaying"
-          class="absolute inset-0 flex flex-col items-center justify-center gap-3"
+          class="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-3 bg-[#050b1c]"
           role="status"
           aria-live="polite"
         >
@@ -60,22 +80,6 @@
             {{ liveReason }}
           </span>
         </div>
-
-        <!-- Prévia do canal -->
-        <video
-          ref="videoEl"
-          :poster="BLANK_POSTER"
-          class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-slow"
-          :class="livePlaying ? 'opacity-100' : 'opacity-0'"
-          muted
-          playsinline
-          disablepictureinpicture
-          tabindex="-1"
-          aria-hidden="true"
-          @playing="onLivePlaying"
-          @timeupdate="onLiveTimeUpdate"
-          @error="onLiveError"
-        />
 
         <!-- Diagnóstico apenas em desenvolvimento -->
         <span
@@ -120,7 +124,7 @@
           class="quality-chip inline-flex h-10 min-w-[4.5rem] items-center justify-center rounded-full border px-4 text-[0.85rem] font-semibold tracking-wide transition-colors duration-fast focus:outline-none focus-visible:shadow-focus"
           :class="
             variant.media.id === activeVariantId
-              ? 'border-transparent bg-blue-dark text-ink shadow-[0_0_14px_rgba(22,136,255,0.45)]'
+              ? 'border-transparent bg-blue-dark text-ink shadow-[0_0_14px_rgba(var(--color-blue-rgb),0.45)]'
               : 'border-line bg-elevated/70 text-ink-muted hover:border-blue/50 hover:text-ink'
           "
           :aria-pressed="variant.media.id === activeVariantId"
@@ -162,7 +166,7 @@
               {{ media.title }}
             </p>
             <p class="mt-0.5 truncate text-[0.9rem] text-ink-muted">
-              {{ media.categoryName ?? 'Ao vivo' }}
+              {{ channelGroupName(media.categoryName ?? 'Ao vivo') }}
             </p>
           </div>
         </div>
@@ -175,7 +179,7 @@
               aria-hidden="true"
             >
               <div
-                class="h-full rounded-full bg-gradient-to-r from-[#4d6bff] to-[#7c5cff]"
+                class="h-full rounded-full bg-gradient-to-r from-[#4d6bff] to-accent"
                 :style="{
                   width: `${Math.round(guide.progress.value * 100)}%`
                 }"
@@ -210,7 +214,7 @@
         <div class="mt-4 flex flex-wrap gap-3">
           <button
             type="button"
-            class="inline-flex h-11 items-center gap-2 rounded-full bg-blue-dark px-3 text-sm font-semibold text-ink shadow-[0_0_18px_rgba(22,136,255,0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus lg:px-6"
+            class="inline-flex h-11 items-center gap-2 rounded-full bg-blue-dark px-3 text-sm font-semibold text-ink shadow-[0_0_18px_rgba(var(--color-blue-rgb),0.45)] transition-colors duration-fast hover:bg-blue focus:outline-none focus-visible:shadow-focus lg:px-6"
             data-nav="preview"
             @click="expand"
           >
@@ -337,6 +341,7 @@ import { useChannelGuide } from '~/composables/useChannelGuide';
 import { useLivePreview } from '~/composables/useLivePreview';
 import { usePreferencesStore } from '~/stores/preferences';
 import {
+  channelGroupName,
   channelInitials,
   formatHourMinute,
   qualityBadge,
@@ -370,6 +375,11 @@ const pickedId = ref<string | null>(null);
 
 function pickVariant(variant: MediaSummary): void {
   pickedId.value = variant.id;
+  // Já é o canal escolhido, mas o failover está em outra versão: volta para esta.
+  if (variant.id === props.media?.id && variant.id !== activeVariantId.value) {
+    restartPreview();
+    return;
+  }
   emit('variant', variant);
 }
 
@@ -379,6 +389,8 @@ const guide = useChannelGuide(
 
 // Elemento de vídeo
 const videoEl = ref<HTMLVideoElement | null>(null);
+/** Quadro da prévia: no APK o vídeo nativo é desenhado atrás da página, aqui. */
+const surfaceEl = ref<HTMLElement | null>(null);
 
 /* ── Tela cheia: a própria prévia ocupa a tela (sem abrir o player nem reconectar) ── */
 
@@ -461,12 +473,8 @@ function onFullKey(event: KeyboardEvent): void {
 }
 
 watch(expanded, async (value) => {
-  // Som só em tela cheia; a prévia na coluna continua muda.
-  const video = videoEl.value;
-  if (video) {
-    video.muted = !value;
-    if (value) void video.play().catch(() => undefined);
-  }
+  // A prévia já toca com som; em tela cheia só garante que segue tocando.
+  if (value) void videoEl.value?.play().catch(() => undefined);
   if (value) {
     pokeHud();
     window.addEventListener('keydown', onFullKey, true);
@@ -494,14 +502,28 @@ const {
   onVideoError: onLiveError,
   notice: liveNotice,
   current: liveSource,
+  restart: restartPreview,
+  native: liveNative,
 } = useLivePreview({
   videoEl,
   media: () => props.media,
   alternatives: groupItems,
   useRemembered: () => props.media?.id !== pickedId.value,
   enabled: () => !props.paused,
-  muted: () => !expanded.value,
+  muted: () => false,
+  surface: surfaceEl,
+  fit: () => (expanded.value ? (fillScreen.value ? 'fill' : 'contain') : 'cover'),
 });
+
+// Tela cheia no player nativo: o quadro é transparente, então o resto da página some.
+watch(
+  () => expanded.value && liveNative.value,
+  (solo) => document.documentElement.classList.toggle('native-video-solo', solo),
+);
+onBeforeUnmount(() => document.documentElement.classList.remove('native-video-solo'));
+
+// Celular, canal em tela cheia e tocando: o Home leva o canal para a janela flutuante.
+const pip = usePictureInPicture({ videoEl, autoEnter: () => expanded.value && livePlaying.value });
 
 /** Chip aceso = versão tocando de fato (o failover pode ter trocado de versão). */
 const activeVariantId = computed(() => liveSource.value?.mediaId ?? props.media?.id ?? null);
@@ -563,11 +585,17 @@ function toggleFavorite(): void {
 
 <style scoped>
 .pv-guide:focus-visible {
-  border-color: rgba(124, 154, 255, 0.7);
+  border-color: rgba(var(--color-blue-light-rgb), 0.7);
 }
 
 .pv-thumb video {
   object-fit: cover;
+}
+
+/* Sem recorte arredondado no quadro do vídeo (ver o comentário no <video>). */
+.pv-thumb {
+  border-radius: 0;
+  overflow: visible;
 }
 
 /* Prévia expandida: cobre a tela inteira (acima do header) com o mesmo <video>. */
@@ -592,6 +620,12 @@ function toggleFavorite(): void {
 
 .pv-thumb--fill video {
   object-fit: fill;
+}
+
+/* Player nativo: o vídeo está atrás da página, o quadro fica vazado. */
+.pv-thumb--native,
+.pv-thumb--native.pv-thumb--full {
+  background: transparent;
 }
 
 .pv-thumb--full:focus-visible {

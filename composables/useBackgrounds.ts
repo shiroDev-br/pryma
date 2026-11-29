@@ -84,10 +84,13 @@ export function useBackgrounds() {
   const preferences = usePreferencesStore();
 
   const options = OPTIONS;
+  const { wallpaper: themeWallpaper, dropWallpaper } = useAppTheme();
 
   /** Wallpaper animado ativo (da API) — `null` quando o fundo é local. */
   const selectedMedia = computed<BackgroundMedia | null>(() => {
     if (!preferences.backgroundHydrated) return null;
+    // O tema ativado pelo revendedor vence; a escolha da pessoa volta quando ele sai.
+    if (themeWallpaper.value) return themeWallpaper.value;
     const media = preferences.backgroundMedia;
     return media && media.id === preferences.backgroundId ? media : null;
   });
@@ -119,7 +122,8 @@ export function useBackgrounds() {
 
   /** Arquivo do wallpaper sumiu (excluído no painel): volta ao Padrão. */
   function resetMissing(): void {
-    if (selectedMedia.value) preferences.setBackground(AMBIENT_OPTION.id);
+    if (themeWallpaper.value) dropWallpaper();
+    else if (selectedMedia.value) preferences.setBackground(AMBIENT_OPTION.id);
   }
 
   return { options, selectedId, selectedUrl, selectedMedia, select, selectRemote, resetMissing };

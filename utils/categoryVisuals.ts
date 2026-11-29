@@ -117,6 +117,13 @@ export function getCategoryVisual(slug: string): CategoryVisual {
 }
 
 /** Degradê cinematográfico para categorias sem arte própria. */
+/** Cards da marca (busca e "Todos"): segue as cores do tema ativo. */
+export const BRAND_GRADIENT = [
+  'radial-gradient(46% 52% at 82% 22%, rgba(var(--color-blue-rgb), 0.8), transparent 72%)',
+  'radial-gradient(60% 70% at 12% 100%, rgba(var(--color-accent-rgb), 0.5), transparent 72%)',
+  'linear-gradient(160deg, var(--color-surface-elevated) 0%, var(--color-bg) 100%)',
+].join(', ');
+
 export function gradientForHue(hue: number): string {
   const h2 = (hue + 38) % 360;
   return [

@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="live-screen tv-safe pb-6 pt-24" @keydown="onKeydown">
     <!-- Fundo liso (sem a montanha) — a tela de canais é densa e precisa de contraste. -->
-    <div class="bg-ambient fixed inset-0 -z-[5]" aria-hidden="true" />
+    <div class="nv-backdrop bg-ambient fixed inset-0 -z-[5]" aria-hidden="true" />
 
     <h1 class="sr-only">TV ao Vivo — todos os canais</h1>
 
@@ -31,7 +31,7 @@
         :active-slug="activeSlug"
         :all-count="allCount"
         :favorites-count="favoriteChannels.length"
-        :games-count="games.loaded.value ? games.channels.value.length : null"
+        :games-count="games.loaded.value ? games.gameCount.value : null"
         :special-totals="specialTotals"
         @clear="search.search.clear()"
         @select="openGroup"
@@ -55,7 +55,7 @@
           </div>
         </header>
 
-        <div ref="listEl" class="rail-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div ref="listEl" class="rail-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-1" @focusin="loadMoreNearEnd">
           <LoadingState v-if="listPending" :message="showingGames ? 'Procurando os jogos de hoje…' : 'Carregando canais…'" />
 
           <ErrorState
@@ -66,23 +66,44 @@
           />
 
           <EmptyState
-            v-else-if="channels.length === 0"
+            v-else-if="listRows.length === 0"
             :title="emptyTitle"
             :description="emptyDescription"
           />
 
           <ul v-else class="space-y-2 p-1" role="list">
-            <li v-for="(channel, index) in channels" :key="channel.id" @click.capture="onRowClick($event, channel)">
+            <li
+              v-for="(row, index) in listRows"
+              :key="row.key"
+              @click.capture="row.channel && onRowClick($event, row.channel)"
+              @focusin="row.channel && warmChannel(row.channel)"
+            >
               <LiveChannelRow
-                :media="channel"
+                v-if="row.channel"
+                :media="row.channel"
                 :number="channelNumber(index + 1)"
-                :selected="channel.id === selected?.id"
+                :selected="row.channel.id === selected?.id"
               />
+              <!-- Jogo sem canal: nada para abrir, mas o D-pad passa por ele e a lista rola. -->
+              <div
+                v-else
+                tabindex="0"
+                data-nav="row"
+                class="live-game-row flex w-full items-center gap-3 rounded-md border border-line/40 bg-[#061534]/40 p-3 focus:outline-none focus-visible:shadow-focus xl:px-4"
+              >
+                <span class="w-9 shrink-0 text-[0.95rem] tabular-nums text-ink-muted/60 sm:w-10" aria-hidden="true">
+                  {{ channelNumber(index + 1) }}
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[1.02rem] font-semibold leading-snug text-ink/70">{{ row.label }}</span>
+                  <span class="mt-0.5 block truncate text-[0.86rem] text-ink-muted">{{ row.status }}</span>
+                </span>
+              </div>
             </li>
           </ul>
 
           <!-- Só com a lista na tela: sem ela o sentinela fica visível e já pediria a página 2. -->
-          <div v-if="channels.length > 0" ref="listSentinel" class="h-16" aria-hidden="true" />
+          <div v-if="listRows.length > 0" ref="listSentinel" class="h-16" aria-hidden="true" />
           <p v-if="source?.isLoading.value && channels.length > 0" class="py-3 text-center text-sm text-ink-muted">
             Carregando…
           </p>
@@ -111,12 +132,16 @@ import { useSearchResults } from '~/composables/useSearchResults';
 import { usePaginatedQuery } from '~/composables/usePaginatedQuery';
 import type { PaginatedQuery } from '~/composables/usePaginatedQuery';
 import { usePreferencesStore } from '~/stores/preferences';
-import { isAdultItem } from '~/utils/adult';
+import { isAdultCategory, isAdultItem } from '~/utils/adult';
 import { FAVORITES_SLUG, GAMES_SLUG, channelGroupName, channelNumber, compareChannelTitles } from '~/utils/live';
 import { useDayGameChannels } from '~/composables/useDayGameChannels';
+import { useAllLiveChannels } from '~/composables/useAllLiveChannels';
+import type { DayGameRow } from '~/composables/useDayGameChannels';
 import type { MediaQuery, MediaSummary } from '~/types';
 import LiveChannelsSidebar from './LiveChannelsSidebar.vue';
 import LiveChannelPreview from './LiveChannelPreview.vue';
+import { usePlayback } from '~/composables/usePlayback';
+import { warmNativeVideo } from '~/utils/nativeVideo';
 
 useHead({ title: `Pryma — ${SECTIONS.tv.label}` });
 
@@ -130,8 +155,8 @@ const countFormatter = new Intl.NumberFormat('pt-BR');
 
 /* ── Categorias ────────────────────────────────────────────────────────── */
 
-const { categories, sectionCategories: tvCategories } = useSectionCategories('tv');
-const adultUnlocked = useAdultUnlocked();
+const { categories, sectionCategories: tvCategories, regularCount: allCount } = useSectionCategories('tv');
+const adultLock = useAdultLock();
 
 const categoryById = computed(
   () => new Map(categories.categories.value.map((category) => [category.id, category])),
@@ -163,7 +188,8 @@ const cameBackFromPlayer = liveState.value.returning;
 liveState.value.returning = false;
 
 /** Entrada "limpa" (home → TV ao vivo): estado zerado, começa no topo. */
-if (!cameBackFromPlayer) {
+if (!cameBackFromPlayer || (isAdultCategory(liveState.value.activeSlug) && !adultLock.unlocked.value)) {
+  adultLock.lock();
   liveState.value.activeSlug = '';
   liveState.value.selectedId = null;
   liveState.value.query = '';
@@ -176,6 +202,9 @@ const activeSlug = computed(() => liveState.value.activeSlug);
 const activeCategory = computed(
   () => tvCategories.value.find((category) => category.slug === activeSlug.value) ?? null,
 );
+
+/** Grupo adulto aberto: é o único lugar da tela onde esses canais aparecem. */
+const adultGroupOpen = computed(() => isAdultCategory(activeSlug.value) && adultLock.unlocked.value);
 
 function setCategory(slug: string): void {
   liveState.value.activeSlug = slug;
@@ -192,15 +221,26 @@ function goBack(): void {
 
 /* ── Dados ─────────────────────────────────────────────────────────────── */
 
-const mediaParams = computed<MediaQuery>(() => {
-  const params: MediaQuery = { type: 'live', limit: DEFAULT_PAGE_SIZE };
-  // Slugs especiais/favoritos não são categorias reais — não mandar pra API.
-  if (activeCategory.value) params.category = activeSlug.value;
-  return params;
+/** "Todos os canais": os grupos da coluna da esquerda em sequência (ver useAllLiveChannels). */
+const fetchAllChannels = useAllLiveChannels({
+  groups: () => tvCategories.value,
+  ready: () => !categories.isLoading.value,
+  pageSize: DEFAULT_PAGE_SIZE,
 });
 
-const mediaList = useMediaList(mediaParams);
-const search = useSearchResults({ type: 'live', initialQuery: liveState.value.query });
+/** Grupo aberto → a categoria dele; sem grupo → "Todos". Slugs especiais/favoritos não vão pra API. */
+const listCategory = computed(() => activeCategory.value?.slug ?? null);
+
+const mediaList = usePaginatedQuery<MediaSummary>(
+  (cursor, signal) => {
+    const category = listCategory.value;
+    if (!category) return fetchAllChannels(cursor, signal);
+    const query: MediaQuery = { type: 'live', limit: DEFAULT_PAGE_SIZE, sort: 'title', category, cursor };
+    return getRepositories().media.listMedia(query, { signal });
+  },
+  { resetOn: [listCategory] },
+);
+const search = useSearchResults({ type: 'live', initialQuery: liveState.value.query, adult: adultGroupOpen });
 
 watch(search.search.query, (value) => {
   liveState.value.query = value;
@@ -238,12 +278,12 @@ const specialTotals = computed<Record<string, number | null>>(() =>
   ),
 );
 
-/** Favoritos de TV ao vivo, na ordem em que foram marcados. */
+/** Favoritos de TV ao vivo, na ordem em que foram marcados (adulto fica só no grupo dele). */
 const preferences = usePreferencesStore();
 const favoriteChannels = computed<MediaSummary[]>(() =>
   preferences.favorites
     .map((id) => preferences.favoriteItems[id])
-    .filter((item): item is MediaSummary => !!item && item.type === 'live'),
+    .filter((item): item is MediaSummary => !!item && item.type === 'live' && !isAdultItem(item)),
 );
 
 const showingFavorites = computed(() => !searching.value && activeSlug.value === FAVORITES_SLUG);
@@ -272,7 +312,7 @@ const source = computed<PaginatedQuery<MediaSummary> | null>(() => {
 });
 
 /** Canais da lista do meio — sempre em ordem alfabética (favoritos: ordem de marcação).
- *  Adulto fica de fora até desbloquear. */
+ *  Adulto só com o grupo dele aberto. */
 const channels = computed<MediaSummary[]>(() => {
   if (showingFavorites.value) return favoriteChannels.value;
   if (showingGames.value) return games.channels.value;
@@ -283,12 +323,21 @@ const channels = computed<MediaSummary[]>(() => {
     ? items
     : items.filter((item) => item.categoryId === category.id);
 
-  const visible = adultUnlocked.value
+  const visible = adultGroupOpen.value
     ? filtered
     : filtered.filter((item) => !isAdultItem(item));
 
+  // "Todos" já vem grupo a grupo, cada um em ordem; reordenar juntaria tudo de novo.
+  if (source.value === mediaList && !category) return visible;
   return [...visible].sort((a, b) => compareChannelTitles(a.title, b.title));
 });
+
+/** Linhas da lista do meio — em "Jogos do dia", um mesmo canal pode aparecer em dois jogos. */
+const listRows = computed<DayGameRow[]>(() =>
+  showingGames.value
+    ? games.rows.value
+    : channels.value.map((channel) => ({ key: channel.id, label: '', status: '', channel })),
+);
 
 const listPending = computed(() =>
   showingGames.value ? games.isLoading.value || !games.loaded.value : !!source.value?.isPending.value,
@@ -303,11 +352,6 @@ const total = computed(() => {
   }
   return source.value?.total.value ?? 0;
 });
-
-/** "Todos os canais" — soma das categorias (o total da listagem muda com o grupo aberto). */
-const allCount = computed(() =>
-  tvCategories.value.reduce((sum, category) => sum + category.itemCount, 0),
-);
 
 const groupLabel = computed(() => {
   if (searching.value) return 'Resultados';
@@ -326,6 +370,10 @@ const headerIcon = computed(() => {
 });
 
 const countLabel = computed(() => {
+  if (showingGames.value) {
+    const count = games.gameCount.value;
+    return `${countFormatter.format(count)} ${count === 1 ? 'jogo' : 'jogos'}`;
+  }
   const count = total.value;
   return `${countFormatter.format(count)} ${count === 1 ? 'canal' : 'canais'}`;
 });
@@ -333,14 +381,14 @@ const countLabel = computed(() => {
 const emptyTitle = computed(() => {
   if (searching.value) return 'Nenhum canal encontrado';
   if (showingFavorites.value) return 'Nenhum favorito ainda';
-  if (showingGames.value) return 'Nenhum jogo com transmissão hoje';
+  if (showingGames.value) return 'Nenhum jogo hoje';
   return 'Nenhum canal neste grupo';
 });
 
 const emptyDescription = computed(() => {
   if (searching.value) return 'Tente outro nome.';
   if (showingFavorites.value) return 'Escolha um canal e use "Favoritar" embaixo da prévia.';
-  if (showingGames.value) return 'Não achamos canais passando os jogos de hoje. Veja os grupos de esportes.';
+  if (showingGames.value) return 'A tabela de hoje está vazia. Veja os grupos de esportes.';
   return 'Escolha outro grupo ou volte mais tarde.';
 });
 
@@ -403,6 +451,9 @@ function zapChannel(direction: 1 | -1): void {
   const next = list[index + direction];
   if (!next) return;
   select(next);
+  // O próximo ↑/↓ provavelmente vai para o vizinho: o link dele já fica pronto.
+  const after = list[index + direction * 2];
+  if (after) warmChannel(after);
   if (index + direction >= list.length - 3) source.value?.loadMore();
   // A lista acompanha por trás (a volta da tela cheia cai no canal certo).
   void nextTick(() => rowOf(next.id)?.scrollIntoView({ block: 'nearest', behavior: 'auto' }));
@@ -415,6 +466,24 @@ function focusSelectedRow(): void {
 
 /** Coluna 3 — expande a prévia em tela cheia. */
 const previewPanel = ref<InstanceType<typeof LiveChannelPreview> | null>(null);
+
+/* ── Canal em foco: o link e o DNS ficam prontos antes do OK ── */
+
+/** Parado no canal por isso: pede o link. Passando rápido pela lista, não pede nada. */
+const WARM_AFTER_MS = 250;
+const warmPlayback = usePlayback();
+let warmTimer: ReturnType<typeof setTimeout> | undefined;
+
+function warmChannel(channel: MediaSummary): void {
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => {
+    void warmPlayback.load(channel.id).then((session) => {
+      if (session) warmNativeVideo(session.url);
+    });
+  }, WARM_AFTER_MS);
+}
+
+onBeforeUnmount(() => clearTimeout(warmTimer));
 
 /* ── Abrir grupo ───────────────────────────────────────────────────────── */
 
@@ -433,7 +502,8 @@ function tryFocusRows(): void {
   row.focus({ preventScroll: true });
 }
 
-function openGroup(slug: string): void {
+async function openGroup(slug: string): Promise<void> {
+  if (isAdultCategory(slug) && !(await adultLock.requestUnlock())) return;
   setCategory(slug);
   focusRowsWhenReady.value = true;
   void nextTick(tryFocusRows);
@@ -456,6 +526,31 @@ function loadMoreIfVisible(isIntersecting: boolean): void {
 }
 
 useIntersectionObserver(listSentinel, loadMoreIfVisible);
+
+/** Linhas antes do fim em que o controle já pede a próxima página. */
+const PREFETCH_ROWS = 10;
+
+/**
+ * No controle remoto o sentinela nunca aparecia: o foco rola só até a linha
+ * (`nearest`), e o sentinela fica logo abaixo, fora da tela. A lista parava no
+ * canal 48. Foco perto do fim já pede mais.
+ */
+function loadMoreNearEnd(event: FocusEvent): void {
+  const list = listEl.value;
+  const row = (event.target as HTMLElement | null)?.closest('li');
+  if (!list || !row) return;
+  const rows = list.querySelectorAll(':scope > ul > li');
+  const index = Array.prototype.indexOf.call(rows, row);
+  if (index >= 0 && index >= rows.length - PREFETCH_ROWS) source.value?.loadMore();
+}
+
+// Saiu do grupo adulto, a senha vale de novo. App em segundo plano fecha a trava e o grupo.
+watch(activeSlug, (slug, previous) => {
+  if (isAdultCategory(previous) && !isAdultCategory(slug)) adultLock.lock();
+});
+watch(adultLock.unlocked, (unlocked) => {
+  if (!unlocked && isAdultCategory(activeSlug.value)) setCategory('');
+});
 
 // Trocou grupo/busca: volta ao topo da lista do meio e esvazia a coluna da direita.
 watch([activeSlug, () => search.search.normalizedQuery.value], async () => {

@@ -139,6 +139,14 @@ const rows = ref<CacheRow[]>([
     reset: () => {},
   },
   {
+    key: STORAGE_KEYS.watchHistory,
+    title: 'Histórico de recomendações',
+    consequence: 'As fileiras “Porque você assistiu” somem até você assistir a algo de novo.',
+    size: 0,
+    selected: false,
+    reset: () => {},
+  },
+  {
     key: STORAGE_KEYS.seriesProgress,
     title: 'Progresso de séries',
     consequence: 'O marcador do último episódio assistido some das listagens.',

@@ -40,7 +40,8 @@ export function buildQueryString(query: QueryParams = {}): string {
 
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null || value === '') continue;
-    params.set(key, String(value));
+    if (Array.isArray(value)) value.forEach((item) => params.append(key, String(item)));
+    else params.set(key, String(value));
   }
 
   const serialized = params.toString();
@@ -108,9 +109,15 @@ function isApiErrorLike(error: unknown): error is ApiError {
   );
 }
 
-function shouldRetry(method: string, attempt: number, maxRetries: number, status: number): boolean {
+/** Serviço de fora indisponível (servidor IPTV do cliente, futebol, YouTube): a API
+ *  já pausa as chamadas a ele, e repetir daqui só multiplicava as tentativas (o Aura
+ *  bloqueou a VPS assim). */
+const NO_RETRY_CODES = new Set(['upstream_unavailable', 'football_unavailable', 'youtube_unavailable']);
+
+function shouldRetry(method: string, attempt: number, maxRetries: number, status: number, code?: string): boolean {
   const isIdempotent = method === 'GET' || method === 'HEAD';
   if (!isIdempotent || attempt >= maxRetries) return false;
+  if (code && NO_RETRY_CODES.has(code)) return false;
   return status === 0 || status >= 500;
 }
 
@@ -134,7 +141,10 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     const allowRefresh = requestOptions?.allowRefresh ?? true;
 
     while (true) {
-      const { signal, timedOut, cleanup } = resolveSignal(requestOptions?.signal, timeoutMs);
+      const { signal, timedOut, cleanup } = resolveSignal(
+        requestOptions?.signal,
+        requestOptions?.timeoutMs ?? timeoutMs,
+      );
 
       try {
         const token = getAccessToken();
@@ -156,7 +166,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
         const { code, message } = extractErrorDetail(payload);
         const apiError = createApiError(response.status, code, message, payload);
 
-        if (shouldRetry(method, attempt, maxRetries, response.status)) {
+        if (shouldRetry(method, attempt, maxRetries, response.status, code)) {
           attempt += 1;
           await delay(200 * attempt);
           continue;

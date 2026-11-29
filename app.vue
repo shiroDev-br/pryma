@@ -6,6 +6,7 @@
     <GlobalLoading />
     <ExitConfirmModal />
     <UpdateModal />
+    <GameModeOverlay />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
@@ -29,10 +30,26 @@ import { useUpdater } from '~/composables/useUpdater';
 useHead({
   script: [
     {
+      // iPhone instalado: o iOS não trava a orientação, então o app abre na casca
+      // que o gira (public/pwa-shell.html). Antes do boot, para não subir o app duas vezes.
+      key: 'pwa-landscape',
+      tagPosition: 'head',
+      tagPriority: 'critical',
+      innerHTML:
+        "try{if(navigator.standalone===true&&/iPhone|iPod/.test(navigator.userAgent)&&window.top===window.self&&location.pathname.indexOf('/admin')!==0){window.stop();location.replace('/pwa-shell.html?to='+encodeURIComponent(location.pathname+location.search+location.hash))}}catch(e){}",
+    },
+    {
       key: 'intro-cover',
       tagPosition: 'head',
       innerHTML:
         "try{if(sessionStorage.getItem('iptv.introShown')!=='1'&&location.pathname.indexOf('/admin')!==0)document.documentElement.classList.add('intro-pending')}catch(e){}",
+    },
+    {
+      // Modo desempenho já no 1º quadro (o plugin `app-mode` confirma depois). Chave em STORAGE_KEYS.appMode.
+      key: 'app-mode',
+      tagPosition: 'head',
+      innerHTML:
+        "try{if(localStorage.getItem('iptv.appMode')==='performance'&&location.pathname.indexOf('/admin')!==0)document.documentElement.classList.add('perf')}catch(e){}",
     },
   ],
 });

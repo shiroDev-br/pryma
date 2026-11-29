@@ -7,12 +7,16 @@ import { useDoubleBackExit } from '~/composables/useDoubleBackExit';
  * Botão voltar do Android no app nativo:
  * 1. tela cheia → sai da tela cheia;
  * 2. modal/menu aberto → fecha (janela de sair, atualização, jogos do dia… ver useBackLayer);
- * 3. tem histórico → volta;
- * 4. fora da home sem histórico → vai pra home (replace: a home não "volta" pra cá);
- * 5. na home → aviso "pressione de novo" e, no 2º, a janela de confirmação.
+ * 3. na home ou no login → aviso "pressione de novo" e, no 2º, a janela de confirmação.
+ *    Vem antes do histórico: a home quase sempre tem histórico (as telas voltam para
+ *    ela com `navigateTo('/')`), e o Voltar reabria a tela anterior em vez de sair.
  *    Nunca fecha direto: voltar 2× rápido numa tela qualquer chegava na home
- *    e o 2º toque fechava o app sem perguntar.
+ *    e o 2º toque fechava o app sem perguntar;
+ * 4. tem histórico → volta;
+ * 5. sem histórico → vai pra home (replace: a home não "volta" pra cá).
  */
+const EXIT_ROUTES = new Set(['/', '/login']);
+
 export default defineNuxtPlugin(() => {
   if (!Capacitor.isNativePlatform()) return;
 
@@ -25,14 +29,14 @@ export default defineNuxtPlugin(() => {
       return;
     }
     if (closeTopBackLayer()) return;
+    if (EXIT_ROUTES.has(router.currentRoute.value.path)) {
+      handleBackButton();
+      return;
+    }
     if (window.history.state?.back) {
       window.history.back();
       return;
     }
-    if (router.currentRoute.value.path !== '/') {
-      void router.replace('/');
-      return;
-    }
-    handleBackButton();
+    void router.replace('/');
   });
 });

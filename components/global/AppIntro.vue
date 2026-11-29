@@ -4,7 +4,7 @@
   <Transition name="app-intro">
     <div
       v-if="visible"
-      class="app-intro fixed inset-0 z-[200] bg-[#020817]"
+      class="app-intro fixed inset-0 z-[200] bg-bg"
       aria-hidden="true"
       @click="onPress"
     >
@@ -41,6 +41,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { BLANK_POSTER, STORAGE_KEYS } from '~/constants';
 import { releaseVideo } from '~/utils/video';
 import { useSuspendBackgroundMotion } from '~/composables/useBackgroundMotion';
+import { useAppMode } from '~/composables/useAppMode';
 
 /** Vinheta PRYMA (5 s, 1080p + áudio) — fonte em /Users/shiro/orca/pryma-intro (Remotion). */
 const INTRO_SRC = '/intro/pryma-intro.mp4';
@@ -117,7 +118,8 @@ onMounted(async () => {
     /* storage bloqueado: toca mesmo assim */
   }
   const isAdmin = window.location.pathname.startsWith('/admin');
-  if (shown || isAdmin) {
+  // Modo desempenho: abre direto, sem a vinheta (vídeo 1080p com som na abertura).
+  if (shown || isAdmin || useAppMode().isPerformance.value) {
     releaseCover();
     return;
   }

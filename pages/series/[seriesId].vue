@@ -45,7 +45,7 @@
             v-if="continueTarget"
             ref="continueEl"
             type="button"
-            class="inline-flex items-center gap-2.5 rounded-full bg-blue px-6 py-3 text-sm font-semibold text-[#04101f] shadow-[0_0_22px_rgba(22,136,255,0.5)] transition hover:bg-blue-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            class="inline-flex items-center gap-2.5 rounded-full bg-blue px-6 py-3 text-sm font-semibold text-[#04101f] shadow-[0_0_22px_rgba(var(--color-blue-rgb),0.5)] transition hover:bg-blue-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             @click="playEpisode(continueTarget)"
             @keydown="onContinueKey"
           >
@@ -298,12 +298,15 @@ const { onGridKeydown } = useGridNav();
 
 /** Os cards precisam de TODAS as temporadas: carrega as páginas restantes
  *  (100 por página) em sequência, logo ao abrir a série. */
-onMounted(async () => {
-  await episodes.settled;
-  let guard = 0;
-  while (episodes.hasNext.value && guard++ < 50) {
-    await episodes.loadMore();
-  }
+let allPages: Promise<void> = Promise.resolve();
+onMounted(() => {
+  allPages = (async () => {
+    await episodes.settled;
+    let guard = 0;
+    while (episodes.hasNext.value && guard++ < 50) {
+      await episodes.loadMore();
+    }
+  })().catch(() => undefined);
 });
 
 /** Temporada aberta vive na URL — o Voltar (controle/navegador) volta pros cards. */
@@ -417,11 +420,23 @@ onMounted(async () => {
   await episodes.settled;
   await nextTick();
   if (openSeasonNumber.value !== null) {
-    const list = episodesEl.value;
-    const target =
-      (lastWatchedId.value && list?.querySelector<HTMLElement>(`[data-episode-id="${lastWatchedId.value}"]`)) ||
-      list?.querySelector<HTMLElement>('a');
-    if (focusEl(target)) return;
+    const watched = (): HTMLElement | null | undefined =>
+      lastWatchedId.value
+        ? episodesEl.value?.querySelector<HTMLElement>(`[data-episode-id="${lastWatchedId.value}"]`)
+        : null;
+    const found = watched();
+    if (focusEl(found)) return;
+    const first = episodesEl.value?.querySelector<HTMLElement>('a');
+    if (focusEl(first)) {
+      // Episódio além dos 100 primeiros (ex.: E132): ainda não estava na lista. Espera as
+      // outras páginas e vai até ele — a não ser que a pessoa já tenha mexido no foco.
+      if (!lastWatchedId.value || !episodes.hasNext.value) return;
+      await allPages;
+      await nextTick();
+      const active = document.activeElement;
+      if (active === first || active === document.body) focusEl(watched());
+      return;
+    }
   }
   continueEl.value?.focus({ preventScroll: true });
 });
@@ -440,6 +455,14 @@ watch(openSeasonNumber, async (season, previous) => {
       list?.querySelector<HTMLElement>('a');
     (target || backToSeasonsEl.value)?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    // Onde parou ainda nas páginas que estão chegando: vai até ele quando chegarem.
+    const pick = `[data-episode-id="${lastWatchedId.value}"]`;
+    if (lastWatchedId.value && !list?.querySelector(pick) && episodes.hasNext.value) {
+      await allPages;
+      await nextTick();
+      const late = episodesEl.value?.querySelector<HTMLElement>(pick);
+      if (late && openSeasonNumber.value === season && document.activeElement === target) focusEl(late);
+    }
     return;
   }
   // Voltou pros cards: foco no card da temporada que estava aberta.

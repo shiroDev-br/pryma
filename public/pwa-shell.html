@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  Casca do PWA no iPhone: o iOS ignora `orientation` do manifest e não tem
+  screen.orientation.lock. O app roda em um iframe girado, porque a escala e os
+  breakpoints leem a viewport (media query e innerWidth), e girar o <body> não
+  muda o que eles veem. Quem manda para cá: script `pwa-landscape` em app.vue.
+
+  Com o teclado aberto o iframe fica em pé: o teclado do iOS segue o aparelho,
+  e deitado ele cobriria o campo. O app tem layout de retrato para esse momento.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#020817">
+<title>Pryma</title>
+<style>
+  :root {
+    --t: env(safe-area-inset-top, 0px);
+    --r: env(safe-area-inset-right, 0px);
+    --b: env(safe-area-inset-bottom, 0px);
+    --l: env(safe-area-inset-left, 0px);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #020817; }
+  iframe {
+    position: fixed; display: block; border: 0; background: #020817;
+    top: 0; left: var(--l);
+    width: calc(100vw - var(--l) - var(--r)); height: 100vh;
+  }
+  @media (orientation: portrait) {
+    iframe {
+      top: var(--t); left: 100vw;
+      width: calc(100vh - var(--t) - var(--b)); height: 100vw;
+      transform-origin: 0 0; transform: rotate(90deg);
+    }
+    body.typing iframe {
+      left: 0; width: 100vw;
+      height: calc(100vh - var(--t));
+      transform: none;
+    }
+  }
+</style>
+</head>
+<body>
+<iframe id="app" title="Pryma" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
+<script>
+  (function () {
+    // Só caminho do próprio site: a casca não abre endereço de fora vindo da URL.
+    var to = new URLSearchParams(location.search).get('to') || '/';
+    var target = new URL(to, location.origin);
+    document.getElementById('app').src =
+      target.origin === location.origin ? target.pathname + target.search + target.hash : '/';
+
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var KEYBOARD_RATIO = 0.8;
+    function onViewport() {
+      document.body.classList.toggle('typing', vv.height < window.innerHeight * KEYBOARD_RATIO);
+    }
+    vv.addEventListener('resize', onViewport);
+  })();
+</script>
+</body>
+</html>

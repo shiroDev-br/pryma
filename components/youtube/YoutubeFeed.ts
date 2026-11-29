@@ -1,6 +1,6 @@
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch, type PropType } from 'vue';
 import { useYoutubeFeed } from '~/composables/useYoutubeFeed';
-import { YOUTUBE_FEED_CATEGORIES } from '~/constants/youtube';
+import { YOUTUBE_FEED_CATEGORIES, YOUTUBE_LIVE_CATEGORY } from '~/constants/youtube';
 import type { YoutubeVideo } from '~/types';
 import { youtubeCardThumb } from '~/utils/imageSize';
 import { stopAtRowEdge } from './gridKeys';
@@ -145,9 +145,12 @@ export default defineComponent({
       observer.observe(el);
     });
 
-    // Só no "em alta" (1 unidade de cota por página) — a busca não tem sentinela.
+    /** Busca e ao vivo gastam 100 de cota por página: só carregam mais pelo botão. */
+    const costlyPages = computed(() => !!props.query || props.category === YOUTUBE_LIVE_CATEGORY);
+
+    // Só no "em alta" — busca e ao vivo não têm sentinela.
     watch(status, async (value) => {
-      if (value !== 'success' || !hasNext.value || props.query) return;
+      if (value !== 'success' || !hasNext.value || costlyPages.value) return;
       await nextTick();
       if (sentinelVisible()) void loadMore();
     });
@@ -160,6 +163,7 @@ export default defineComponent({
       draft,
       categories: YOUTUBE_FEED_CATEGORIES,
       showCategories: computed(() => props.fixedCategory === null),
+      costlyPages,
       play,
       items,
       status,

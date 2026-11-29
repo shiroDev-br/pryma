@@ -11,13 +11,13 @@
     />
 
     <div
-      class="absolute inset-0 bg-gradient-to-t from-[#020817]/90 via-[#020817]/35 to-[#020817]/5"
+      class="absolute inset-0 bg-gradient-to-t from-bg/90 via-bg/35 to-bg/5"
       aria-hidden="true"
     />
 
     <div class="card-body relative flex h-full flex-col justify-end">
       <span
-        class="card-tile flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#050b1c]/90 text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+        class="card-tile flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-bg/90 text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
         aria-hidden="true"
       >
         <Icon name="material-symbols:search-rounded" class="card-icon" />
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { gradientForHue } from '~/utils/categoryVisuals';
+import { BRAND_GRADIENT } from '~/utils/categoryVisuals';
 
 defineProps<{
   /** Tipo da seção — vod (filmes) ou series. */
@@ -50,7 +50,7 @@ defineProps<{
 }>();
 
 /** Hue fixo azul — card de ação, não de gênero. */
-const gradient = gradientForHue(215);
+const gradient = BRAND_GRADIENT;
 </script>
 
 <style scoped>

@@ -51,6 +51,10 @@ export interface Server {
   name: string;
   /** scheme://host[:port] */
   url: string;
+  /** Proxy das chamadas ao painel, com a senha mascarada (`http://user:***@host:porta`). */
+  proxy: string | null;
+  /** O app baixa a lista sozinho do painel (que bloqueia a VPS); a API não chama esse painel. */
+  deviceCatalog: boolean;
   clientCount: number;
   createdAt: string;
 }
@@ -58,4 +62,25 @@ export interface Server {
 export interface ServerPayload {
   name: string;
   url: string;
+  /** Vazio remove o proxy; ausente (no PATCH) mantém. */
+  proxy?: string;
+  deviceCatalog?: boolean;
+}
+
+/** Uma tentativa de chegar ao painel: direto da API ou pelo proxy. */
+export interface ServerProbe {
+  via: 'direct' | 'proxy';
+  ok: boolean;
+  ms: number | null;
+  detail: string;
+}
+
+/** Resultado de "Testar DNS". */
+export interface ServerTest {
+  host: string;
+  resolvedIp: string | null;
+  probes: ServerProbe[];
+  loginOk: boolean | null;
+  login: string | null;
+  testedAt: string;
 }

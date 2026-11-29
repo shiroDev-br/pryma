@@ -47,9 +47,18 @@ export const ENDPOINTS = {
   refresh: `${API_PREFIX}/auth/refresh`,
   logout: `${API_PREFIX}/auth/logout`,
   me: `${API_PREFIX}/auth/me`,
+  /** Servidores em que o próprio app entra e baixa a lista (modo aparelho). */
+  deviceServers: `${API_PREFIX}/auth/device-servers`,
   categories: `${API_PREFIX}/categories`,
   media: `${API_PREFIX}/media`,
   mediaById: (id: string) => `${API_PREFIX}/media/${encodeURIComponent(id)}`,
+  mediaDecades: `${API_PREFIX}/media/decades`,
+  mediaRecommendations: `${API_PREFIX}/media/recommendations`,
+  footballLive: (fixtureId: number) => `${API_PREFIX}/football/live/${fixtureId}`,
+  footballFixtures: `${API_PREFIX}/football/fixtures`,
+  footballTeams: `${API_PREFIX}/football/teams`,
+  mediaSagas: `${API_PREFIX}/media/sagas`,
+  mediaSaga: (id: string) => `${API_PREFIX}/media/sagas/${encodeURIComponent(id)}`,
   playback: (id: string) => `${API_PREFIX}/media/${encodeURIComponent(id)}/playback`,
   search: `${API_PREFIX}/search`,
   suggest: `${API_PREFIX}/search/suggest`,
@@ -58,13 +67,31 @@ export const ENDPOINTS = {
   mtvClips: `${API_PREFIX}/mtv/clips`,
   youtubeTrending: `${API_PREFIX}/youtube/trending`,
   youtubeSearch: `${API_PREFIX}/youtube/search`,
+  youtubeLive: `${API_PREFIX}/youtube/live`,
+  youtubePlaylist: (id: string) => `${API_PREFIX}/youtube/playlists/${encodeURIComponent(id)}`,
   // Painel (/admin) — staff only.
   users: `${API_PREFIX}/users`,
   userById: (id: string) => `${API_PREFIX}/users/${encodeURIComponent(id)}`,
   userPlaylistSync: (id: string) => `${API_PREFIX}/users/${encodeURIComponent(id)}/playlist/sync`,
   resellers: `${API_PREFIX}/resellers`,
+  clientClaim: `${API_PREFIX}/users/claim`,
+  clientReseller: (id: string) => `${API_PREFIX}/users/${encodeURIComponent(id)}/reseller`,
   servers: `${API_PREFIX}/servers`,
   serverById: (id: string) => `${API_PREFIX}/servers/${encodeURIComponent(id)}`,
+  serverTest: (id: string) => `${API_PREFIX}/servers/${encodeURIComponent(id)}/test`,
+  // Modo temático — o app lê o tema da conta; o painel cria e ativa.
+  currentTheme: `${API_PREFIX}/me/theme`,
+  adultLock: `${API_PREFIX}/me/adult-lock`,
+  adultLockUnlock: `${API_PREFIX}/me/adult-lock/unlock`,
+  adultLockReset: `${API_PREFIX}/me/adult-lock/reset`,
+  // Controle pelo celular (jogos): a TV abre a sala; o celular entra pelo QR.
+  // Aviso do sistema: o app lê o último; o admin manda e vê o histórico.
+  announcementsLatest: `${API_PREFIX}/announcements/latest`,
+  announcements: `${API_PREFIX}/announcements`,
+  gamepadRooms: `${API_PREFIX}/gamepad/rooms`,
+  gamepadTvSocket: (room: string) => `${API_PREFIX}/gamepad/rooms/${encodeURIComponent(room)}/tv`,
+  themes: `${API_PREFIX}/themes`,
+  themeById: (id: string) => `${API_PREFIX}/themes/${encodeURIComponent(id)}`,
   // Fundos animados — app (logado) e painel (admin).
   wallpapers: `${API_PREFIX}/wallpapers`,
   wallpaperCategories: `${API_PREFIX}/wallpapers/categories`,
@@ -122,23 +149,47 @@ export const STORAGE_KEYS = {
   favoriteItems: 'iptv.favoriteItems',
   footballTeam: 'iptv.footballTeam',
   footballFixture: 'iptv.footballFixture',
+  /** Aviso de instalar no iPhone já dispensado. */
+  pwaHintDismissed: 'iptv.pwaHintDismissed',
+  /** Legendas do player do YouTube ligadas. */
+  youtubeCaptions: 'iptv.youtubeCaptions',
+  /** Qualidade escolhida no player do YouTube. */
+  youtubeQuality: 'iptv.youtubeQuality',
+  /** Tema ativado pelo revendedor: pinta o app antes de a API responder. */
+  theme: 'iptv.theme',
+  /** Último aviso do sistema que a pessoa já viu no sino. */
+  announcementSeen: 'iptv.announcementSeen',
   background: 'iptv.background',
+  /** Tela de descanso ligada/desligada. */
+  screenSaver: 'iptv.screenSaver',
+  /** Avisos, placar e gols do time do coração ligados/desligados. */
+  gameMode: 'iptv.gameMode',
   /** Mídia do fundo animado escolhido — o app desenha o fundo sem ir à API. */
   backgroundMedia: 'iptv.backgroundMedia',
   /** Fundo animado ligado/desligado (desligado = só o pôster). */
   backgroundMotion: 'iptv.backgroundMotion',
   /** Posições de reprodução por mediaId — "continuar assistindo" local. */
   watchProgress: 'iptv.watchProgress',
+  /** Títulos assistidos, inclusive os terminados — base das recomendações. */
+  watchHistory: 'iptv.watchHistory',
   /** Último episódio assistido por seriesId — marcador nas listagens. */
   seriesProgress: 'iptv.seriesProgress',
   /** Volume e mudo do player (nome antigo mantido: a escolha salva continua valendo). */
   playerAudio: 'iptv-plyr',
+  /** Modo do app: 'performance' (leve, para TV fraca) ou 'professional' (completo, o padrão). */
+  appMode: 'iptv.appMode',
+  /** Pausa no 3º episódio quando os 2 anteriores passaram sem ninguém mexer ('0' = desligado). */
+  autoPauseEpisodes: 'iptv.autoPauseEpisodes',
   /** Player com a imagem esticada até preencher a tela. */
   playerFill: 'iptv.playerFill',
   /** Vinheta de abertura já tocou nesta abertura do app (sessionStorage). */
   introShown: 'iptv.introShown',
   /** Última fonte que funcionou por canal ao vivo (versão + formato). */
   liveGoodSources: 'iptv.liveGoodSources',
+  /** TV ao vivo no player nativo do APK ('0' = desligado, volta ao do WebView). */
+  nativeLivePlayer: 'iptv.nativeLivePlayer',
+  /** Conta de servidor no modo aparelho (DNS, usuário e senha): o app baixa a lista com ela. */
+  deviceAccount: 'iptv.deviceAccount',
 } as const;
 
 export const MAX_RECENT_SEARCHES = 10;
@@ -148,6 +199,10 @@ export const LIVE_ENDPOINTS = {
   nowNext: (id: string) => `/api/v1/media/${encodeURIComponent(id)}/now-next`,
   /** Jogos do dia × EPG → canais que transmitem cada jogo. */
   fixtureChannels: '/api/v1/live/fixture-channels',
+  /** O mesmo, com os canais da lista baixada no aparelho. */
+  deviceFixtureChannels: '/api/v1/live/fixture-channels/device',
+  /** Guia XMLTV por id do EPG ou nome do canal (lista baixada no aparelho). */
+  guideNowNext: '/api/v1/live/now-next',
 } as const;
 
 export const FOOTBALL_MIN_SEARCH_CHARS = 3;
